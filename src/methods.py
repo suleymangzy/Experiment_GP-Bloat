@@ -5,7 +5,7 @@ import numpy as np
 from sklearn.linear_model import RidgeCV
 from sklearn.metrics import mean_squared_error, r2_score
 
-from gp_core import (ALPHAS, at, depth, evaluate, fit, new_counters, paths,
+from gp_core import (ALPHAS, TreeCache, at, depth, evaluate, fit, new_counters, paths,
                      predict, random_tree, replace, size)
 from metrics import bloat_index, structure
 
@@ -16,18 +16,12 @@ METHODS = ("Raw-Ridge", "Standard-GP", "DepthLimit-GP", "CPP-GP",
 def fronts_and_crowding(rmse, sizes):
     """Nondominated fronts and Deb crowding distances, including ties."""
     n = len(rmse)
-    dominates = [[] for _ in range(n)]
-    dominated = np.zeros(n, dtype=int)
-    for i in range(n):
-        for j in range(i + 1, n):
-            i_dom = rmse[i] <= rmse[j] and sizes[i] <= sizes[j] and (rmse[i] < rmse[j] or sizes[i] < sizes[j])
-            j_dom = rmse[j] <= rmse[i] and sizes[j] <= sizes[i] and (rmse[j] < rmse[i] or sizes[j] < sizes[i])
-            if i_dom:
-                dominates[i].append(j)
-                dominated[j] += 1
-            elif j_dom:
-                dominates[j].append(i)
-                dominated[i] += 1
+    less_rmse = rmse[:, None] <= rmse[None, :]
+    less_size = sizes[:, None] <= sizes[None, :]
+    strict = (rmse[:, None] < rmse[None, :]) | (sizes[:, None] < sizes[None, :])
+    dominance = less_rmse & less_size & strict
+    dominates = [np.flatnonzero(row).tolist() for row in dominance]
+    dominated = dominance.sum(axis=0)
     front = list(np.flatnonzero(dominated == 0))
     fronts, ranks = [], np.empty(n, dtype=int)
     crowd = np.zeros(n)
@@ -51,14 +45,14 @@ def fronts_and_crowding(rmse, sizes):
     return fronts, ranks, crowd
 
 
-def semantic_hash(tree, x, counters):
-    return sha256(evaluate(tree, x, counters).astype("<f8").tobytes()).digest()
+def semantic_hash(tree, x, counters, cache=None):
+    return sha256(evaluate(tree, x, counters, cache).astype("<f8").tobytes()).digest()
 
 
-def deduplicate(individual, x, counters):
+def deduplicate(individual, x, counters, cache=None):
     seen, unique = set(), []
     for tree in individual:
-        key = semantic_hash(tree, x, counters)
+        key = semantic_hash(tree, x, counters, cache)
         if key in seen:
             counters["dedup"] += 1
         else:
@@ -67,7 +61,7 @@ def deduplicate(individual, x, counters):
     return tuple(unique)
 
 
-def mutate(individual, method, rng, x, y, counters):
+def mutate(individual, method, rng, x, y, counters, cache=None):
     trees = list(individual)
     i = int(rng.integers(len(trees)))
     tree = trees[i]
@@ -82,7 +76,7 @@ def mutate(individual, method, rng, x, y, counters):
             scored = []
             for p in candidates:
                 subtree = at(target, p)
-                z = evaluate(subtree, x, counters)
+                z = evaluate(subtree, x, counters, cache)
                 z = z - z.mean()
                 denom = np.linalg.norm(z) * norm_y
                 score = abs(float(np.dot(z, centered_y) / denom)) if denom else 0.0
@@ -90,8 +84,8 @@ def mutate(individual, method, rng, x, y, counters):
             chosen = at(target, min(scored)[2])
             candidate = replace(tree, point, chosen)
             counters["hoist"] += 1
-            hashes = {semantic_hash(t, x, counters) for j, t in enumerate(trees) if j != i}
-            if semantic_hash(candidate, x, counters) in hashes:
+            hashes = {semantic_hash(t, x, counters, cache) for j, t in enumerate(trees) if j != i}
+            if semantic_hash(candidate, x, counters, cache) in hashes:
                 counters["dedup"] += 1
                 return individual
             trees[i] = candidate
@@ -119,6 +113,7 @@ def run(method, x_train, y_train, seed, pop_size, generations):
         pred = model.predict(x_train)
         return dict(model=model, train_r2=float(r2_score(y_train, pred)),
                     counters=counters, snapshots=[], curves=[])
+    tree_cache = TreeCache(x_train)
     limit = 6 if method == "DepthLimit-GP" else 17
     population = []
     for i in range(pop_size):
@@ -126,7 +121,7 @@ def run(method, x_train, y_train, seed, pop_size, generations):
         n_trees = int(rng.integers(1, 11))
         individual = tuple(random_tree(rng, x_train.shape[1], d, i % 2 == 0)
                            for _ in range(n_trees))
-        population.append(deduplicate(individual, x_train, counters)
+        population.append(deduplicate(individual, x_train, counters, tree_cache)
                           if method == "SHM-GP" else individual)
     cache = {}
 
@@ -134,7 +129,7 @@ def run(method, x_train, y_train, seed, pop_size, generations):
         rmses, scores, sizes = [], [], []
         for individual in pop:
             if individual not in cache:
-                scaler, model, rmse, r2 = fit(individual, x_train, y_train, counters)
+                scaler, model, rmse, r2 = fit(individual, x_train, y_train, counters, tree_cache)
                 cache[individual] = (rmse, r2)
             rmse, r2 = cache[individual]
             rmses.append(rmse)
@@ -183,11 +178,11 @@ def run(method, x_train, y_train, seed, pop_size, generations):
             if rng.random() < 0.8:
                 child = crossover(parent, population[tournament()], rng)
             else:
-                child = mutate(parent, method, rng, x_train, y_train, counters)
+                child = mutate(parent, method, rng, x_train, y_train, counters, tree_cache)
             if any(depth(t) > limit for t in child):
                 child = parent
             if method == "SHM-GP":
-                child = deduplicate(child, x_train, counters)
+                child = deduplicate(child, x_train, counters, tree_cache)
             offspring.append(child)
         if method == "NSGA2-GP":
             combined = population + offspring
@@ -204,9 +199,9 @@ def run(method, x_train, y_train, seed, pop_size, generations):
             population = [population[i] for i in elites] + offspring
 
     individual = population[best]
-    scaler, model, _, train_r2 = fit(individual, x_train, y_train, counters)
+    scaler, model, _, train_r2 = fit(individual, x_train, y_train, counters, tree_cache)
     return dict(individual=individual, scaler=scaler, model=model, train_r2=train_r2,
-                counters=counters, snapshots=snapshots, curves=curves)
+                counters=counters, snapshots=snapshots, curves=curves, tree_cache=tree_cache)
 
 
 def held_out(result, method, x_train, y_train, x_test, y_test):
@@ -221,7 +216,7 @@ def held_out(result, method, x_train, y_train, x_test, y_test):
         struct = structure(result["individual"])
         bi = result["curves"][-1]["vanneschi_bloat_index"]
         for snapshot, curve in zip(result["snapshots"], result["curves"]):
-            scaler, model, _, _ = fit(snapshot, x_train, y_train, counters)
+            scaler, model, _, _ = fit(snapshot, x_train, y_train, counters, result["tree_cache"])
             curve["best_test_r2"] = float(r2_score(y_test, predict(snapshot, x_test, scaler, model, counters)))
     test_r2 = float(r2_score(y_test, pred))
     return dict(train_r2=result["train_r2"], test_r2=test_r2,

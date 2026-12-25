@@ -2,34 +2,15 @@
 
 Raw-Ridge bloat indeksi tanımsızdır; 120 eksik değeri izin verilen tek eksik sayısal değer grubudur.
 
-## Bütünlük: BAŞARISIZ
+| Kontrol | Sonuç | Kanıt |
+|---|---|---|
+| Bütünlük | PASS | Tam bütçeli 720 benzersiz satır; en büyük fark hatası 0; temel yöntemin 120 bloat değeri beklendiği gibi tanımsız. |
+| Bölme adaleti | PASS | 120 veri kümesi/tohum grubu; her birinde altı yöntem ve bağımsız olarak yeniden hesaplanan tek bölme özeti var. |
+| Sızıntı A: kanarya değişikliği | PASS | Altı yöntem; en büyük eğitim/yapı farkı 0. |
+| Sızıntı B: hedef permütasyonu | PASS | En yüksek test R2=-0.0575119; puanlar={'Raw-Ridge': -0.05751188346565361, 'Standard-GP': -0.1424480655429312, 'DepthLimit-GP': -0.1424480655429312, 'CPP-GP': -0.1424480655429312, 'NSGA2-GP': -0.10578057379554306, 'SHM-GP': -0.09273472513086167} |
+| Uygulama tutarlılığı: sentetik veri | PASS | En düşük test R2=1; puanlar={'Standard-GP': 0.9999999999993601, 'DepthLimit-GP': 0.9999999999993601, 'CPP-GP': 0.999999999996914, 'NSGA2-GP': 0.9999999999963799, 'SHM-GP': 0.9999999999994698} |
+| Yöntem ayrışması ve sayaçlar | PASS | 120 derinlik sınırlı koşu, ihlal=0; tam bütçeli 120/120 çift ayrıştı; sayaç toplamları={'cpp_positive_generations': 4596, 'pareto_multiple_generations': 12120, 'hoist_count': 217293, 'dedup_count': 208982}. |
+| Bit düzeyinde determinizm | PASS | İki tam koşu ['1027_ESL/SHM-GP/11', '1027_ESL/CPP-GP/1']; en büyük fark=0. |
+| Bağımsız istatistiksel denetim | PASS | 302 Friedman, sıra, Wilcoxon, Holm ve A12 karşılaştırması; en büyük mutlak fark=4.28e-11. |
 
-`results\raw_results.csv` bulunamadı.
-
-## Veri Bölmesi Adaleti: BAŞARISIZ
-
-`results\raw_results.csv` bulunamadı.
-
-## Sızıntı A: Canary Değişikliği: BAŞARILI
-
-Altı yöntem; eğitim ve yapı farklarının en büyüğü 0.
-
-## Sızıntı B: Hedef Permütasyonu: BAŞARILI
-
-En yüksek test R2=-0.0575119; puanlar={'Raw-Ridge': -0.05751188346565361, 'Standard-GP': -0.14244806554292944, 'DepthLimit-GP': -0.14244806554292944, 'CPP-GP': -0.14244806554292944, 'NSGA2-GP': -0.10578057379554262, 'SHM-GP': -0.09273472513085923}
-
-## Uygulama Tutarlılığı: BAŞARILI
-
-En düşük test R2=1; puanlar={'Standard-GP': 0.9999999999990071, 'DepthLimit-GP': 0.9999999999990071, 'CPP-GP': 0.9999999999985293, 'NSGA2-GP': 0.9999999999974017, 'SHM-GP': 0.9999999999994341}
-
-## Yöntem Farklılaştırma ve Sayaçlar: BAŞARISIZ
-
-`results\raw_results.csv` bulunamadı.
-
-## Deterministiklik: BAŞARISIZ
-
-`results\raw_results.csv` bulunamadı.
-
-## Bağımsız İstatistiksel Denetim: BAŞARISIZ
-
-`results\raw_results.csv` bulunamadı.
+**8/8 PASS**

@@ -2,9 +2,6 @@
 from collections import Counter
 
 import numpy as np
-from sklearn.linear_model import RidgeCV
-from sklearn.metrics import mean_squared_error, r2_score
-from sklearn.preprocessing import StandardScaler
 
 ALPHAS = np.logspace(-3, 2, 6)
 OPS = {"+": 2, "-": 2, "*": 2, "aq": 2,
@@ -50,12 +47,29 @@ def depth(tree):
     return 1 if tree[0] == "x" else 1 + max(depth(t) for t in tree[1:])
 
 
-def evaluate(tree, x, counters):
+class TreeCache:
+    """Cache tied to a single training matrix and evolution run."""
+
+    def __init__(self, x):
+        self.x = x
+        self.entries = {}
+
+
+def evaluate(tree, x, counters, cache=None):
+    if cache is not None:
+        if cache.x is not x:
+            raise ValueError("Tree cache belongs to a different input matrix")
+        if tree in cache.entries:
+            value, values, clipped = cache.entries[tree]
+            counters["values"] += values
+            counters["clipped"] += clipped
+            return value
+        old_values, old_clipped = counters["values"], counters["clipped"]
     op = tree[0]
     if op == "x":
         value = x[:, tree[1]]
     else:
-        args = [evaluate(t, x, counters) for t in tree[1:]]
+        args = [evaluate(t, x, counters, cache) for t in tree[1:]]
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             if op == "+":
                 value = args[0] + args[1]
@@ -77,19 +91,69 @@ def evaluate(tree, x, counters):
                 raise ValueError(op)
     counters["values"] += value.size
     counters["clipped"] += int(np.count_nonzero(~np.isfinite(value) | (np.abs(value) > CLIP)))
-    return np.clip(np.nan_to_num(value, nan=0.0, posinf=CLIP, neginf=-CLIP), -CLIP, CLIP)
+    value = np.clip(np.nan_to_num(value, nan=0.0, posinf=CLIP, neginf=-CLIP), -CLIP, CLIP)
+    if cache is not None:
+        cache.entries[tree] = (value, counters["values"] - old_values,
+                               counters["clipped"] - old_clipped)
+    return value
 
 
-def features(individual, x, counters):
-    return np.column_stack([evaluate(tree, x, counters) for tree in individual])
+def features(individual, x, counters, cache=None):
+    return np.column_stack([evaluate(tree, x, counters, cache) for tree in individual])
 
 
-def fit(individual, x, y, counters):
-    z = features(individual, x, counters)
-    scaler = StandardScaler().fit(z)
-    model = RidgeCV(alphas=ALPHAS).fit(scaler.transform(z), y)
-    predictions = model.predict(scaler.transform(z))
-    return scaler, model, float(np.sqrt(mean_squared_error(y, predictions))), float(r2_score(y, predictions))
+class LooRidge:
+    """Dense single-target ridge with unpenalized intercept and exact LOO selection."""
+
+    def fit(self, x, y):
+        self.x_mean_ = x.mean(axis=0)
+        self.y_mean_ = y.mean()
+        centered = x - self.x_mean_
+        target = y - self.y_mean_
+        u, s, vt = np.linalg.svd(centered, full_matrices=False)
+        projection = u.T @ target
+        weights = s[:, None] ** 2 / (s[:, None] ** 2 + ALPHAS)
+        residuals = target[:, None] - u @ (weights * projection[:, None])
+        leverage = 1.0 / len(y) + (u * u) @ weights
+        errors = np.mean((residuals / (1.0 - leverage)) ** 2, axis=0)
+        self.alpha_ = ALPHAS[np.argmin(errors)]
+        self.coef_ = vt.T @ (s / (s * s + self.alpha_) * projection)
+        self.intercept_ = self.y_mean_ - self.x_mean_ @ self.coef_
+        return self
+
+    def predict(self, x):
+        return x @ self.coef_ + self.intercept_
+
+
+class FeatureScaler:
+    """StandardScaler's dense, finite, single-batch calculation."""
+
+    def fit(self, x):
+        n = len(x)
+        self.mean_ = np.sum(x, axis=0) / n
+        centered = x - self.mean_
+        correction = np.sum(centered, axis=0)
+        variance = (np.sum(centered ** 2, axis=0) - correction ** 2 / n) / n
+        eps = np.finfo(np.float64).eps
+        constant = variance <= n * eps * variance + (n * self.mean_ * eps) ** 2
+        self.scale_ = np.sqrt(variance)
+        self.scale_[constant] = 1.0
+        return self
+
+    def transform(self, x):
+        return (x - self.mean_) / self.scale_
+
+
+def fit(individual, x, y, counters, cache=None):
+    z = features(individual, x, counters, cache)
+    scaler = FeatureScaler().fit(z)
+    scaled = scaler.transform(z)
+    model = LooRidge().fit(scaled, y)
+    predictions = model.predict(scaled)
+    squared_error = np.sum((y - predictions) ** 2)
+    total = np.sum((y - np.mean(y)) ** 2)
+    r2 = 1.0 - squared_error / total if total else float(squared_error == 0)
+    return scaler, model, float(np.sqrt(squared_error / len(y))), float(r2)
 
 
 def predict(individual, x, scaler, model, counters):

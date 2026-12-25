@@ -18,6 +18,7 @@ from methods import METHODS, held_out, run
 
 METRICS = {
     "test_r2": "Test R2", "total_nodes": "Toplam Düğüm",
+    "max_depth": "Azami Derinlik",
     "bloat_index_final": "Vanneschi Bloat İndeksi",
     "overfit_gap": "Aşırı Uyum Farkı", "runtime_sec": "Çalışma Süresi (sn)",
 }

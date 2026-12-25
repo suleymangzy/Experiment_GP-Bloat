@@ -1,4 +1,4 @@
-"""Generate monochrome slide figures from benchmark outputs."""
+"""Deney sonuçlarından tek renkli şekiller üret."""
 import argparse
 
 import matplotlib
@@ -26,7 +26,7 @@ def save(fig, path):
     fig.tight_layout()
     fig.savefig(path, dpi=300, facecolor="#FFFFFF")
     plt.close(fig)
-    # Quantize anti-aliasing to the explicitly requested grayscale palette.
+    # Kenar yumuşatmayı istenen gri tonlama paletine indir.
     image = Image.open(path).convert("L")
     array = np.asarray(image, dtype=np.int16)
     palette = np.array([0, 51, 102, 153, 255], dtype=np.int16)
@@ -54,8 +54,8 @@ def generate(output):
             series = subset[subset.method == method].groupby("generation").mean_total_nodes.mean()
             line(ax, series, method, i)
         ax.set_title(dataset)
-        ax.set_xlabel("Generation")
-        ax.set_ylabel("Mean total nodes")
+        ax.set_xlabel("Nesil")
+        ax.set_ylabel("Ortalama toplam düğüm")
     for ax in list(axes.flat)[len(datasets):]:
         ax.set_visible(False)
     axes.flat[0].legend(fontsize=6)
@@ -66,7 +66,7 @@ def generate(output):
         series = curves[curves.method == method].groupby("generation").vanneschi_bloat_index.mean()
         line(ax, series, method, i)
     ax.set_yscale("symlog", linthresh=1)
-    ax.set(xlabel="Generation", ylabel="Vanneschi bloat index (symlog)")
+    ax.set(xlabel="Nesil", ylabel="Vanneschi bloat indeksi (symlog)")
     ax.legend()
     save(fig, dest / "fig2_vanneschi_bloat_index.png")
 
@@ -79,12 +79,13 @@ def generate(output):
                     capsize=3, label=method)
     ax.axhline(raw[raw.method == "Raw-Ridge"].test_r2.mean(), color="#000000",
                linestyle="--", label="Raw-Ridge")
-    ax.set(xlabel="Mean total nodes (error bars: SD)", ylabel="Mean test R2 (error bars: SD)")
+    ax.set(xlabel="Ortalama toplam düğüm (hata çubukları: SS)",
+           ylabel="Ortalama test R2 (hata çubukları: SS)")
     ax.legend()
     save(fig, dest / "fig3_accuracy_vs_size_pareto.png")
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 5))
-    for ax, metric, title in zip(axes, ("test_r2", "total_nodes"), ("Test R2", "Total nodes")):
+    for ax, metric, title in zip(axes, ("test_r2", "total_nodes"), ("Test R2", "Toplam düğüm")):
         blocks = raw.pivot_table(index="dataset", columns="method", values=metric,
                                  aggfunc="median").reindex(columns=METHODS)
         values = blocks.to_numpy()
@@ -93,14 +94,14 @@ def generate(output):
                 edgecolor="#000000")
         ax.invert_yaxis()
         ax.set_title(title)
-        ax.set_xlabel("Average Friedman rank (lower is better)")
+        ax.set_xlabel("Ortalama Friedman sırası (küçük daha iyi)")
     save(fig, dest / "fig4_friedman_ranks.png")
 
     fig, ax = plt.subplots(figsize=(8, 5))
     means = raw.groupby("method").runtime_sec.mean().reindex(METHODS)
     ax.barh(METHODS, means, color=COLORS, edgecolor="#000000")
     ax.invert_yaxis()
-    ax.set_xlabel("Mean wall-clock seconds per run")
+    ax.set_xlabel("Koşu başına ortalama duvar saati süresi (sn)")
     save(fig, dest / "fig5_runtime_comparison.png")
 
 
