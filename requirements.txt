@@ -1,10 +1,13 @@
 joblib==1.4.2
 matplotlib==3.9.4
+nbformat==5.11.1
 numpy==1.26.4
 pandas==2.2.3
+pillow==12.3.0
 pmlb==1.0.1.post3
 scikit-learn==1.6.1
 scipy==1.13.1
+threadpoolctl==3.8.0
 jupyter==1.1.1
 nbconvert==7.16.6
 ipykernel==6.29.5

@@ -8,6 +8,7 @@ import traceback
 import numpy as np
 import pandas as pd
 from scipy.stats import friedmanchisquare, rankdata, wilcoxon
+from sklearn.model_selection import train_test_split
 from threadpoolctl import threadpool_limits
 
 from data import DATASETS, ROOT, load_dataset, make_split
@@ -50,21 +51,28 @@ def fairness():
 
 
 def canary():
+    # Ham test satırları bölmeden önce bozulur; böylece ölçekleme sızıntısı da yakalanır.
     x, y = load_dataset("547_no2")
-    split = make_split(x, y, 0)
+    _, test = train_test_split(np.arange(len(y)), test_size=0.2, random_state=0, shuffle=True)
     rng = np.random.default_rng(8642)
-    xt = split.x_test + rng.normal(0, 1e6, split.x_test.shape)
-    yt = split.y_test + rng.normal(0, 1e6, split.y_test.shape)
-    maxdiff = 0.0
+    xp, yp = x.copy(), y.copy()
+    xp[test] += rng.normal(0, 1e6, xp[test].shape)
+    yp[test] += rng.normal(0, 1e6, yp[test].shape)
+    clean, dirty = make_split(x, y, 0), make_split(xp, yp, 0)
+    assert clean.split_hash == dirty.split_hash
+    assert not np.array_equal(clean.x_test, dirty.x_test), "Kanarya test verisine ulaşmadı"
+    assert (np.array_equal(clean.x_train, dirty.x_train)
+            and np.array_equal(clean.y_train, dirty.y_train)), "Eğitim verisi test satırlarına bağlı"
     for method in METHODS:
-        a = run(method, split.x_train, split.y_train, 0, 20, 5)
-        b = run(method, split.x_train, split.y_train, 0, 20, 5)
-        ra = held_out(a, method, split.x_train, split.y_train, split.x_test, split.y_test)
-        rb = held_out(b, method, split.x_train, split.y_train, xt, yt)
-        diffs = [abs(ra[k] - rb[k]) for k in ("train_r2", "total_nodes", "max_depth")]
-        maxdiff = max(maxdiff, *diffs)
-        assert max(diffs) == 0, f"{method}: farklar={diffs}"
-    return f"Altı yöntem; en büyük eğitim/yapı farkı {maxdiff:g}."
+        a = run(method, clean.x_train, clean.y_train, 0, 20, 5)
+        b = run(method, dirty.x_train, dirty.y_train, 0, 20, 5)
+        if method == "Raw-Ridge":
+            same = np.array_equal(a["model"].coef_, b["model"].coef_)
+        else:
+            same = a["individual"] == b["individual"] and a["curves"] == b["curves"]
+        assert same and a["train_r2"] == b["train_r2"], f"{method}: model test verisinden etkilendi"
+    return ("Bölmeden önce bozulan test satırları eğitim matrisini değiştirmedi; altı yöntemin "
+            "modeli, eğitim R2'si ve nesil eğrileri birebir aynı.")
 
 
 def permutation():
@@ -158,7 +166,8 @@ def statistical_audit():
     count = 0
     for metric in metrics:
         section = text.split(f"(`{metric}`)", 1)[1].split("\n## ", 1)[0]
-        methods = [m for m in METHODS if metric != "bloat_index_final" or m != "Raw-Ridge"]
+        structural = metric in ("total_nodes", "max_depth", "bloat_index_final")
+        methods = [m for m in METHODS if not (structural and m == "Raw-Ridge")]
         block = df[df.method.isin(methods)].groupby(["dataset", "method"])[metric].median().unstack().reindex(columns=methods)
         assert len(block) == 8 and block.notna().all().all(), f"{metric} için geçersiz bloklar"
         vals = block.to_numpy()

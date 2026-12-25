@@ -1,29 +1,21 @@
 """Reproducible benchmark entry point; smoke output is isolated."""
 import argparse
 import hashlib
-import itertools
 import json
 import os
+import platform
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed, parallel_config
-from scipy.stats import friedmanchisquare, rankdata, wilcoxon
 from threadpoolctl import threadpool_limits
 
 from data import DATASETS, ROOT, load_dataset, make_split
 from methods import METHODS, held_out, run
-
-METRICS = {
-    "test_r2": "Test R2", "total_nodes": "Toplam Düğüm",
-    "max_depth": "Azami Derinlik",
-    "bloat_index_final": "Vanneschi Bloat İndeksi",
-    "overfit_gap": "Aşırı Uyum Farkı", "runtime_sec": "Çalışma Süresi (sn)",
-}
-SUMMARY_METRICS = ("test_r2", "overfit_gap", "total_nodes", "max_depth",
-                   "bloat_index_final", "runtime_sec")
+from report import write_reports
 
 
 def task(dataset, x, y, seed, method, pop_size, generations):
@@ -44,78 +36,6 @@ def task(dataset, x, y, seed, method, pop_size, generations):
                   for curve in result["curves"]]
         print(f"completed {dataset} {method} seed={seed} ({elapsed:.1f}s)", flush=True)
         return row, curves
-
-
-def holm(pvalues):
-    n = len(pvalues)
-    order = np.argsort(pvalues, kind="stable")
-    adjusted = np.empty(n)
-    previous = 0.0
-    for rank, i in enumerate(order):
-        previous = max(previous, min(1.0, (n - rank) * pvalues[i]))
-        adjusted[i] = previous
-    return adjusted
-
-
-def stats(raw, output):
-    lines = ["# Eşleştirilmiş veri kümesi-blok istatistiksel testleri", "",
-             "Bağımsız bloklar veri kümesi medyanlarıdır. Holm düzeltmesi her ölçüt için ayrı ayrı",
-             "uygulanır. Sıralamalar: en yüksek test R2 en iyidir; diğer tüm ölçütlerde en düşük değer",
-             "en iyidir. A12 = P(ilk > ikinci) + 0.5 P(beraberlik); tüm bloklar arası çiftler kullanılır.",
-             "Raw-Ridge'in bloat indeksi yoktur ve bu ölçütün dışında tutulur.", ""]
-    for metric, label in METRICS.items():
-        methods = [m for m in METHODS if not (metric == "bloat_index_final" and m == "Raw-Ridge")]
-        block = raw[raw.method.isin(methods)].pivot_table(
-            index="dataset", columns="method", values=metric, aggfunc="median").reindex(columns=methods)
-        if block.isna().any().any():
-            raise ValueError(f"Incomplete blocks for {metric}")
-        values = block.to_numpy()
-        rank_values = -values if metric == "test_r2" else values
-        ranks = np.array([rankdata(row, method="average") for row in rank_values]).mean(axis=0)
-        stat, p = friedmanchisquare(*(values[:, i] for i in range(len(methods))))
-        lines += [f"## {label} (`{metric}`)", "",
-                  f"Blok sayısı: {len(block)}; Friedman ki-kare: {stat:.12g}; p-değeri: {p:.12g}", "",
-                  "| Yöntem | Ortalama sıra |", "|---|---:|"]
-        lines += [f"| {m} | {r:.12g} |" for m, r in zip(methods, ranks)]
-        lines += ["", "| İlk yöntem | İkinci yöntem | Wilcoxon p | Holm p | A12 |",
-                  "|---|---|---:|---:|---:|"]
-        pairs, pvals, effects = [], [], []
-        for i, j in itertools.combinations(range(len(methods)), 2):
-            a, b = values[:, i], values[:, j]
-            pval = 1.0 if np.array_equal(a, b) else float(wilcoxon(a, b).pvalue)
-            d = a[:, None] - b[None, :]
-            effects.append(float(np.mean(d > 0) + 0.5 * np.mean(d == 0)))
-            pairs.append((methods[i], methods[j]))
-            pvals.append(pval)
-        for (a, b), pv, adj, effect in zip(pairs, pvals, holm(pvals), effects):
-            lines.append(f"| {a} | {b} | {pv:.12g} | {adj:.12g} | {effect:.12g} |")
-        lines.append("")
-    (output / "stat_tests.md").write_text("\n".join(lines), encoding="utf-8")
-
-
-def summaries(raw, output):
-    header = ["Veri kümesi", "Yöntem"] + [METRICS.get(m, "Azami Derinlik") for m in SUMMARY_METRICS]
-    rows = []
-    for (dataset, method), group in raw.groupby(["dataset", "method"], sort=True):
-        row = [dataset, method]
-        for col in SUMMARY_METRICS:
-            s = group[col].dropna()
-            if s.empty:
-                row.append("N/A")
-            else:
-                row.append(f"{s.mean():.4g} +/- {s.std(ddof=1):.4g}; {s.median():.4g} ({s.quantile(.25):.4g}, {s.quantile(.75):.4g})")
-        rows.append(row)
-    md = ["# Sonuçlar", "", "Hücrelerde sırasıyla ortalama +/- standart sapma ve medyan (Q1, Q3) gösterilir.", "",
-          "| " + " | ".join(header) + " |", "| " + " | ".join(["---"] * len(header)) + " |"]
-    md.extend("| " + " | ".join(r) + " |" for r in rows)
-    (output / "summary_table.md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    def esc(s):
-        return s.replace("_", r"\_").replace("+/-", r"$\pm$")
-    tex = [r"\begin{tabular}{ll" + "r" * len(SUMMARY_METRICS) + "}", r"\hline",
-           " & ".join(map(esc, header)) + r" \\", r"\hline"]
-    tex.extend(" & ".join(map(esc, row)) + r" \\" for row in rows)
-    tex += [r"\hline", r"\end{tabular}"]
-    (output / "summary_table.tex").write_text("\n".join(tex) + "\n", encoding="utf-8")
 
 
 def main():
@@ -140,7 +60,8 @@ def main():
     checkpoint_dir.mkdir(exist_ok=True)
     code_hash = hashlib.sha256()
     for filename in ("data.py", "gp_core.py", "methods.py", "metrics.py", "run_experiment.py"):
-        code_hash.update((ROOT / "src" / filename).read_bytes())
+        # Line endings are normalized so that Git checkouts on any platform agree.
+        code_hash.update((ROOT / "src" / filename).read_bytes().replace(b"\r\n", b"\n"))
     code_hash = code_hash.hexdigest()
     results, pending = [], []
     for name in datasets:
@@ -162,6 +83,7 @@ def main():
             for name, x, y, seed, method, _, _ in pending)
     lookup = {(name, method, seed): (digest, path)
               for name, _, _, seed, method, digest, path in pending}
+    start = time.perf_counter()
     with parallel_config(backend="loky", inner_max_num_threads=1):
         for row, curves in Parallel(n_jobs=args.n_jobs, return_as="generator_unordered")(jobs):
             digest, path = lookup[(row["dataset"], row["method"], row["seed"])]
@@ -180,8 +102,16 @@ def main():
     curves.sort_values(["dataset", "method", "seed", "generation"], inplace=True, ignore_index=True)
     raw.to_csv(output / "raw_results.csv", index=False, float_format="%.17g")
     curves.to_csv(output / "generation_curves.csv", index=False, float_format="%.17g")
-    summaries(raw, output)
-    stats(raw, output)
+    write_reports(raw, output)
+    if pending:
+        metadata = dict(finished_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        wall_time_sec=round(time.perf_counter() - start, 2),
+                        executed_runs=len(pending), resumed_runs=len(results) - len(pending),
+                        n_jobs=args.n_jobs, logical_cpus=os.cpu_count(),
+                        python=platform.python_version(), platform=platform.platform(),
+                        code_hash=code_hash)
+        (output / "run_metadata.json").write_text(json.dumps(metadata, indent=2) + "\n",
+                                                  encoding="utf-8")
     print(f"Results written to {output}", flush=True)
 
 

@@ -6,6 +6,16 @@ from sklearn.preprocessing import StandardScaler
 
 from data import load_dataset, make_split
 from gp_core import ALPHAS, FeatureScaler, LooRidge, TreeCache, evaluate, new_counters
+from methods import cpp_coefficient
+
+
+class CovariantParsimonyTests(unittest.TestCase):
+    def test_penalizes_size_only_when_larger_programs_have_lower_error(self):
+        sizes = np.array([1.0, 2.0, 3.0, 4.0])
+        improving = np.array([4.0, 3.0, 2.0, 1.0])
+        self.assertAlmostEqual(cpp_coefficient(sizes, improving), 1.0)
+        self.assertEqual(cpp_coefficient(sizes, improving[::-1]), 0.0)
+        self.assertEqual(cpp_coefficient(np.full(4, 5.0), improving), 0.0)
 
 
 class OptimizationTests(unittest.TestCase):

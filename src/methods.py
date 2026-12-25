@@ -45,6 +45,16 @@ def fronts_and_crowding(rmse, sizes):
     return fronts, ranks, crowd
 
 
+def cpp_coefficient(sizes, rmses):
+    """One-sided Poli-McPhee covariant parsimony coefficient for error minimization.
+
+    With fitness f = -RMSE (maximized), c = Cov(size, f) / Var(size). Negative
+    values, which would reward growth, are clipped to zero.
+    """
+    covariance = np.mean((sizes - sizes.mean()) * (rmses - rmses.mean()))
+    return max(0.0, float(-covariance / (np.var(sizes) + 1e-12)))
+
+
 def semantic_hash(tree, x, counters, cache=None):
     return sha256(evaluate(tree, x, counters, cache).astype("<f8").tobytes()).digest()
 
@@ -145,8 +155,7 @@ def run(method, x_train, y_train, seed, pop_size, generations):
         if gen == 0:
             s0, f0 = mean_s, mean_f
         bi = bloat_index(s0, f0, mean_s, mean_f)
-        c = max(0.0, float(np.mean((sizes - mean_s) * (rmses - mean_f))
-                           / (np.var(sizes) + 1e-12))) if method == "CPP-GP" else 0.0
+        c = cpp_coefficient(sizes, rmses) if method == "CPP-GP" else 0.0
         if c > 0:
             counters["cpp_positive"] += 1
         penalized = rmses + c * sizes
