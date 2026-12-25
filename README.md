@@ -1,36 +1,74 @@
-# GP-EFC bloat kıyaslama deneyi
+# Genetik Programlama ile Öznitelik İnşasında Şişme (Bloat) Kontrolü: Kontrollü Bir Karşılaştırma
 
-Bu proje, aynı veri bölmeleri ve aşağı akıştaki Ridge öğrenicisi üzerinde altı yöntemi karşılaştırır. Bu bir deneydir; herhangi bir yöntemin üstün olduğunu kanıtlamaz.
+## Özet
 
-## Kurulum ve çalıştırma
+Genetik programlamada (GP) programlar, uygunlukta karşılığı olmayan bir büyüme eğilimi gösterir (*bloat*). Bu çalışma, GP tabanlı regresyon öznitelik inşasında dört şişme kontrol yaklaşımını (derinlik sınırı, kovaryant cimrilik baskısı, NSGA-II, anlamsal hoist mutasyonu), kontrolsüz GP'yi ve GP'siz Ridge regresyonunu aynı koşullarda karşılaştırır. Deney 8 PMLB veri kümesi × 6 yöntem × 15 tohum = **720 koşudan** oluşur.
 
-Windows PowerShell ve Python 3.10 kullanın:
+Temel bulgular:
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-$env:OMP_NUM_THREADS="1"; $env:OPENBLAS_NUM_THREADS="1"; $env:MKL_NUM_THREADS="1"
-.\.venv\Scripts\python.exe src\run_experiment.py --n-jobs -1
-.\.venv\Scripts\python.exe src\verify_results.py
-.\.venv\Scripts\python.exe src\plot_results.py
-.\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace GP_Bloat_Experiment.ipynb --ExecutePreprocessor.timeout=1800
+* CPP-GP ve NSGA2-GP, toplam düğüm sayısını Standard-GP'ye göre medyanda yaklaşık **dörtte bire** indirdi (8/8 veri kümesinde anlamlı).
+* Hiçbir GP yöntemi, hiçbir veri kümesinde test R² bakımından Standard-GP'den anlamlı biçimde ayrışmadı. Bu, eşdeğerlik kanıtı değildir.
+* GP'siz Raw-Ridge güçlü bir referanstır: aşırı uyum farkı 7/8 veri kümesinde Standard-GP'den anlamlı biçimde küçüktür.
+
+Çalıştırılmış tablolar, testler ve şekiller [`GP_Bloat_Experiment.ipynb`](GP_Bloat_Experiment.ipynb) dosyasındadır.
+
+## 1. Araştırma soruları
+
+* **AS1 (yapı):** Kontrol yöntemleri, kontrolsüz GP'ye göre model boyutunu ne ölçüde azaltır?
+* **AS2 (genelleme):** Boyut kontrolü test başarımını ve aşırı uyumu nasıl etkiler?
+* **AS3 (maliyet):** Yöntemlerin hesaplama süresi nasıl farklılaşır?
+
+## 2. İlgili çalışmalar
+
+Şişme, GP'nin temel sorunlarından biridir [1, 2]. Başlıca önlemler arasında derinlik sınırları [1, 3], cimrilik baskısı [4], boyutu ikinci amaç olarak ele alan çok amaçlı seçilim [5] ve özel varyasyon operatörleri bulunur. Luke ve Panait [6] farklı kontrol yöntemlerini deneysel olarak karşılaştırmıştır. Zhang ve arkadaşları [7], öznitelik inşası için anlamsal hoist mutasyonunu önermiştir. Bu depo, söz konusu ailelerden birer temsilciyi ortak temsil, bütçe ve veri bölmeleriyle karşılaştırır.
+
+## 3. Yöntem
+
+### 3.1 Temsil ve ortak evrimsel döngü
+
+Her birey 1–10 ifade ağacından oluşur; her ağaç bir öznitelik üretir. Öznitelikler eğitim istatistikleriyle standartlaştırılır ve Ridge regresyonuna verilir. Uygunluk, eğitim RMSE'sidir.
+
+| Bileşen | Ayar |
+|---|---|
+| Popülasyon / nesil | 200 / 100 |
+| Başlatma | Rampalı yarı-yarıya, derinlik 2–6 (yaprak derinliği 1); ağaç sayısı düzgün dağılımla 1–10 |
+| Fonksiyon kümesi | `+`, `−`, `×`, analitik bölüm AQ(a,b)=a/√(1+b²) [8], `sin`, `cos`, √\|a\|, `neg` |
+| Terminaller | Standartlaştırılmış girdi sütunları |
+| Sayısal koruma | Düğüm çıktıları [−10⁶, 10⁶] aralığına kırpılır |
+| Seçilim | 7'li turnuva |
+| Varyasyon | 0,8 olasılıkla alt ağaç çaprazlaması, aksi durumda mutasyon |
+| Elitizm | 2 birey (NSGA2-GP dışında) |
+| Derinlik sınırı | 17; DepthLimit-GP için 6. Sınırı aşan yavru yerine ebeveyn kullanılır |
+| Ridge | α ∈ `logspace(-3, 2, 6)`, leave-one-out seçimi |
+
+### 3.2 Karşılaştırılan yöntemler
+
+| Yöntem | Şişme kontrolü | Nihai modelin seçimi |
+|---|---|---|
+| Raw-Ridge | GP yok; özgün özniteliklerle RidgeCV | – |
+| Standard-GP | Yalnızca gevşek güvenlik sınırı (17) | En düşük eğitim RMSE |
+| DepthLimit-GP | Ağaç başına derinlik ≤ 6 | En düşük eğitim RMSE |
+| CPP-GP | Kovaryant cimrilik baskısı [4] | En düşük cezalı uygunluk |
+| NSGA2-GP | (RMSE, düğüm sayısı) için baskın olmayan sıralama ve kalabalık mesafesi [5] | İlk cephede en düşük RMSE |
+| SHM-GP | Anlamsal hoist mutasyonu ve yinelenen öznitelik eleme [7] | En düşük eğitim RMSE |
+
+**CPP-GP.** Her nesilde f = −RMSE ve ℓ = toplam düğüm sayısı ile
+
+```
+c = max(0, Cov(ℓ, f) / Var(ℓ))      cezalı uygunluk (en küçüklenir) = RMSE + c·ℓ
 ```
 
-`GP_Bloat_Experiment.ipynb`, çalıştırılmış tabloları, sekiz doğrulama kontrolünü, istatistikleri ve beş şekli içerir; GitHub üzerinde yeniden çalıştırılmadan görüntülenebilir. Yeniden çalıştırılması 720 checkpoint'in kod, veri ve bütçe özetlerini doğrular ve doğrulama denetimlerini yeniden yürütür.
+hesaplanır. Özgün yöntemden farklı olarak negatif katsayı sıfıra kırpılır (büyüme ödüllendirilmez). Özgün türetim uygunlukla orantılı seçilimi varsaydığından, turnuva seçiliminde ortalama boyutun sabit kalacağı garanti edilmez.
 
-Notebook'u çalıştırırken Jupyter çekirdeği olarak projenin `.venv\Scripts\python.exe` yorumlayıcısını seçin. Notebook, proje kökünü geçerli dizinde veya üst dizinlerinde bulur ve yerel modülleri `src` paketi üzerinden içe aktarır.
+**NSGA2-GP.** Ebeveyn ve yavrulardan (μ+λ) çevresel seçim yapılır; ikili yerine 7'li turnuva kullanılır.
 
-Tam çıktılar `results\raw_results.csv`, `results\generation_curves.csv`, `results\summary_table.md`, `results\summary_table.tex`, `results\stat_tests.md`, `results\verification_report.md` ve `results\figures\fig1_bloat_trajectories.png`–`fig5_runtime_comparison.png` altındadır. `results\benchmark.log` tam yürütmenin duvar saati süresini içerir; CSV'deki koşu sürelerinin toplamı paralel duvar saati süresi değildir.
+**SHM-GP.** Mutasyon noktasındaki alt ağaç, çıktısı merkezlenmiş hedefle mutlak kosinüs benzerliği en yüksek olan alt düğümüne taşınır; nokta yapraksa standart alt ağaç mutasyonu uygulanır. Eğitim çıktısı birebir aynı olan öznitelikler elenir. Bu, [7]'deki operatörün **basitleştirilmiş bir uygulamasıdır**; bulgular özgün yönteme genellenmemelidir.
 
-`--seeds`, sıfırdan başlayan ardışık tohumların sayısını belirtir; `--pop-size` ve `--generations`, tam deneyin varsayılan değerleri olan 200 ve 100'ü değiştirir. `--smoke`, ilk iki veri kümesini, 0 ve 1 tohumlarını, 20 bireylik popülasyonu ve 10 nesli kullanır; çıktıları yalnızca `results\smoke` dizinine yazar. Kod değişikliğinden önce üretilen smoke checkpoint'leri de uyumsuzdur ve smoke koşusundan önce ayrı bir yere taşınmalıdır. Tam kıyaslama 15 tohum, 600 GP koşusu ve 120 ham özellik koşusu içerir. `--n-jobs -1` tüm işlemcileri kullanır; ağaç önbellekleri işçi başına bellek kullandığından gerekirse işçi sayısını azaltın.
+### 3.3 Veri ve deney protokolü
 
-Her koşu `results\checkpoints` dizinine atomik olarak kaydedilir ve yeniden çalıştırmada kaldığı yerden sürdürülür. Checkpoint'ler veri, kod ve bütçe özetlerini (hash) içerir; uyumsuz checkpoint sessizce yeniden kullanılmak yerine hata oluşturur. Uygulamayı veya bütçeyi bilerek değiştirdiğinizde yeni bir sonuç dizini kullanın. Tüm koşular tamamlanmadan tam deneyin CSV dosyaları ve özetleri üretilmez. PMLB indirmeleri `data_cache` dizininde önbelleğe alınır; tekrarlanabilirlik için bu önbelleği ve sabitlenmiş ortamı koruyun.
+Veriler PMLB'den alınmıştır [9].
 
-## Veri kümeleri
-
-Tüm veri kümeleri PMLB regresyon veri kümeleridir; özellik sayısına hedef değişken dahil değildir. Boyutlar `pmlb==1.0.1.post3` ile gözlemlenmiştir:
-
-| Veri kümesi | Örnek sayısı | Özellik sayısı |
+| Veri kümesi | Örnek | Öznitelik |
 |---|---:|---:|
 | 192_vineyard | 52 | 2 |
 | 210_cloud | 108 | 5 |
@@ -41,33 +79,167 @@ Tüm veri kümeleri PMLB regresyon veri kümeleridir; özellik sayısına hedef 
 | 1027_ESL | 488 | 4 |
 | 1028_SWD | 1000 | 10 |
 
-Veri kümesi değiştirme gerekmedi. 2000'den fazla örnek, eksik hedef veya sonlu olmayan veri bulunursa yükleme hata verir. Her tohum, scikit-learn üzerinden karıştırılmış 80:20 bölme üretir. Bölme özeti (hash), önce eğitim ve test indekslerinin sayıları, ardından sıralı indeksleri little-endian işaretli 64 bit tamsayılar olarak SHA-256 ile özetlenerek hesaplanır. Ham girdiler yalnızca eğitim verisinin istatistikleri kullanılarak standartlaştırılır. Her işçi kendi rastgele sayı üretecini kullanır ve BLAS iş parçacığı sayısı bir ile sınırlandırılır.
+Her tohum (0–14) karıştırılmış bir 80:20 eğitim/test bölmesi üretir; altı yöntem aynı bölmeyi kullanır. Standartlaştırma ve model seçimi yalnızca eğitim verisiyle yapılır. Test verisi evrim tamamlandıktan sonra değerlendirilir.
 
-## Ortak tasarım
+### 3.4 Ölçütler
 
-Her birey, 1–10 özellik ağacından oluşan sıralı bir demettir. Başlatma, 2–6 derinliklerinde rampalı yarı-yarıya (ramped half-and-half) yöntemi kullanır; ağaç sayısı 1–10 arasında eşit olasılıkla seçilir. Yaprakların derinliği 1'dir. Terminaller, standartlaştırılmış ham girdi sütunlarıdır. Fonksiyon kümesi `+`, `-`, `*`, `AQ`, `sin`, `cos`, `sqrt_p` ve `neg` işlemlerinden oluşur; burada `AQ(a,b)=a/sqrt(1+b^2)` ve `sqrt_p(a)=sqrt(abs(a))` şeklindedir. Her ağaç düğümünde sonlu olmayan değerler sonlu değerlere dönüştürülür ve çıktı [-1e6, 1e6] aralığına kırpılır. `clip_rate`, evrim sonrası elde tutulan veri kayıtları dahil, kırpılan tüm düğüm çıktılarının oranıdır.
+* **Test R²** ve **aşırı uyum farkı** = eğitim R² − test R².
+* **Toplam düğüm** ve **azami derinlik** (nihai birey).
+* **Bloat indeksi** [10]: (ortalama boyuttaki göreli değişim) / (ortalama eğitim RMSE'sindeki göreli iyileşme). Paydanın alt sınırı 10⁻⁶'dır. Negatif değer, ortalama uygunluk iyileşirken popülasyonun küçüldüğünü gösterir.
+* **Çalışma süresi:** evrim ve model uydurma süresi.
 
-Oluşturulan sütunlar eğitim verisi istatistikleriyle standartlaştırılır; GP iç döngüsündeki NumPy SVD çözümü, `RidgeCV` ile aynı leave-one-out seçimini ve `alphas=np.logspace(-3,2,6)` değerlerini kullanır. Raw-Ridge doğrudan scikit-learn `RidgeCV` kullanır. Ağaç çıktıları koşu ve eğitim matrisi başına tam yapı anahtarıyla önbelleğe alınır; sayaçlar önbellek isabetlerinde de mantıksal değerlendirme sayısını korur. SVD ve kütüphane çözümünün kayan nokta sonuçlarının bit düzeyinde aynı olması garanti edilmez; `src\test_gp_core.py` tahminleri `1e-6` toleransıyla karşılaştırır. Eğitim RMSE'si uydurulan modelin eğitim tahminlerinden hesaplanır.
+Raw-Ridge ağaç içermediğinden yapısal ölçütlerin karşılaştırmasına girmez.
 
-Her nesilde, 0,8 olasılıkla (%80) alt ağaç çaprazlaması; aksi durumda mutasyon uygulanır. İlgili derinlik sınırını aşan yavrular reddedilir ve seçilen ebeveyn kullanılır. Tek amaçlı yöntemlerde turnuva boyutu 7'dir ve iki elit korunur. Standard-GP, CPP-GP, NSGA2-GP ve SHM-GP için tek derinlik sınırı, gevşek güvenlik sınırı olan 17'dir. Evrim fonksiyonu test verisine erişmez. Nesil kazananları tutulur; test kümesinde yalnızca tüm evrim koşusu bittikten sonra değerlendirilir. Bu test değerleri betimleyici niteliktedir ve yöntem seçmek veya ayar yapmak için kullanılmamalıdır.
+### 3.5 İstatistiksel analiz
 
-* **Raw-Ridge:** GP kullanmadan, standartlaştırılmış özgün özelliklerle RidgeCV.
-* **Standard-GP:** etkin bloat kontrolü olmadan eğitim RMSE'sine göre seçim.
-* **DepthLimit-GP:** sabit maksimum ağaç derinliği 6 olan ortak temel yaklaşım.
-* **CPP-GP:** `RMSE + c * nodes` değerini en aza indirerek seçim yapar. `c=max(0,cov(nodes,RMSE)/(var(nodes)+1e-12))` olarak hesaplanır; kovaryans ve varyans popülasyon ortalamalarını kullanır. Katsayı her nesilde yeniden hesaplanır.
-* **NSGA2-GP:** eğitim RMSE'si ve toplam düğüm sayısını en aza indirmek için baskın olmayan sıralama ve kalabalık mesafesi kullanır; ardından ebeveyn ve yavrulardan çevresel seçim yapar. Son ilk cephe (first front) seçimi eğitim RMSE'sini en aza indirir; eşitliklerde birey boyutu ve indeks kullanılır.
-* **SHM-GP:** mutasyon sırasında rastgele bir alt ağaç, ortalaması çıkarılmış çıktısının ortalaması çıkarılmış eğitim hedefiyle mutlak kosinüs benzerliğini en üst düzeye çıkaran, kendisinden daha aşağıdaki hizalı alt ağaca (proper descendant) taşınır. Puan eşitliğinde daha küçük alt ağaç seçilir. Uygun alt ağaç yoksa standart alt ağaç mutasyonu uygulanır. Bireysel özelliklerin kırpılmış `float64` eğitim çıktılarının tam değerleri SHA-256 ile özetlenir; yinelenen özellikleri beklenen O(1) üyelik denetimiyle bulmak için hash kümesi kullanılır. Bu hash'ler özellikleri değerlendirmeyi gerektirir. Yinelenenler başlatmada ve varyasyon sonrasında kaldırılır; yinelenen bir taşıma (hoist) reddedilir.
+* **Veri kümeleri arası** [11]: veri kümesi başına tohum medyanları üzerinde Friedman testi [12]; tüm yöntem çiftleri için Wilcoxon işaretli sıra testi [13], Holm düzeltmesi [14] ve Vargha–Delaney A12 etki büyüklüğü [15].
+* **Veri kümesi içi:** Standard-GP'ye karşı tohum eşleştirmeli Wilcoxon testi; Holm düzeltmesi ölçüt başına tüm (veri kümesi, yöntem) karşılaştırmalarına uygulanır.
 
-Tüm GP yöntemleri aynı fonksiyon kümesini, popülasyon bütçesini, ham veri bölmesini, aşağı akış öğrenicisini ve azami ağaç sayısını kullanır. Etkin kontrol operatörleri ve bunların hesaplama maliyetleri yöntemlerin parçasıdır.
+Anlamlılık düzeyi α = 0,05'tir.
 
-## Ölçütler ve istatistiksel çıkarım
+## 4. Bulgular
 
-`overfit_gap = train_R2 - test_R2` olarak hesaplanır. Yapısal sayımlar, seçilen son GP bireyine aittir. Ortalama popülasyon boyutu `s_g` ve eğitim RMSE'si `f_g` için kaydedilen bloat indeksi şöyledir:
+### 4.1 Genel görünüm
 
-`((s_g-s_0)/max(s_0,1e-12)) / max((f_0-f_g)/max(abs(f_0),1e-12),1e-6)`.
+Koşu düzeyinde medyanlar; düğüm oranı, aynı veri kümesi ve tohumda Standard-GP'ye göre eşleştirilmiştir.
 
-Popülasyon uygunluğu iyileşmediğinde payda için `1e-6` taban değeri kullanılır. Raw-Ridge'in popülasyonu olmadığından bloat indeksi sıfır değil, **tanımsızdır**: CSV'de değerleri eksiktir ve yalnızca bu ölçütün istatistiksel karşılaştırmasından çıkarılır. Bütünlük denetimi yalnızca bu eksik sayısal değerlere izin verir. Raw-Ridge yapısal sayımları uzlaşım gereği sıfırdır.
+| Yöntem | Test R² | Aşırı uyum farkı | Toplam düğüm | Azami derinlik | Bloat indeksi | Süre (sn) | Düğüm oranı |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Raw-Ridge | 0,647 | 0,013 | – | – | – | 0,003 | – |
+| Standard-GP | 0,583 | 0,141 | 102 | 11 | 4,18 | 16,6 | 1,00 |
+| DepthLimit-GP | 0,591 | 0,104 | 72 | 6 | 2,17 | 13,8 | 0,71 |
+| CPP-GP | 0,651 | 0,081 | 26 | 5 | −0,70 | 10,0 | 0,25 |
+| NSGA2-GP | 0,571 | 0,100 | 27 | 4 | −1,88 | 6,8 | 0,25 |
+| SHM-GP | 0,582 | 0,120 | 101,5 | 11 | 4,27 | 17,9 | 0,95 |
 
-Tablolarda tohumlar üzerinden ortalama ve örnek standart sapma, ardından medyan ve birinci/üçüncü çeyrekler raporlanır. Friedman ve iki taraflı eşleştirilmiş Wilcoxon testlerinde bağımsız bloklar veri kümeleridir; tohum medyanları kullanılır. SciPy, sıfır farklar olduğunda bazı Wilcoxon çiftleri için küçük örneklem uyarısıyla normal yaklaşımı kullanır. Holm düzeltmesi her ölçütteki tüm çiftlere ayrı ayrı uygulanır. Ortalama sıralar, test R2 dışındaki tüm ölçütlerde küçükten büyüğe; test R2 için büyükten küçüğe hesaplanır. Vargha–Delaney A12, tüm 8x8 veri kümesi-medyanı karşılaştırmalarında `P(A>B) + 0.5*P(A=B)` olarak hesaplanır. Yönü açıkça belirtilir ve doğrudan "daha iyi" anlamına gelmez. Yalnızca sekiz blok içeren testlerin gücü sınırlıdır; hiçbir sonuç üstünlüğü kanıtlamaz. Smoke istatistikleri yalnızca iki blok kullanır; çıkarımsal analiz için değil, işlem hattını denetlemek içindir.
+### 4.2 Veri kümeleri arası sıralama
 
-`src\verify_results.py`, bağımsız sıralama ve düzeltilmiş p-değerlerinin yeniden oluşturulması dahil sekiz denetimin tamamını raporlar. Herhangi bir denetim başarısız olursa sıfırdan farklı çıkış kodu döndürür. Permütasyon ve sentetik denetimler sabit tohumlu ampirik kontrollerdir; matematiksel garanti değildir. Determinizm denetimi iki tam GP koşusunu yeniden çalıştırdığı için kayda değer ek hesaplama gerektirir. Süre ölçümü, test verisindeki nesil kaydı hariç, model uydurma ve evrim için geçen süredir; donanıma ve sistem yüküne bağlıdır.
+Ortalama Friedman sırası (küçük daha iyi):
+
+| Yöntem | Test R² | Aşırı uyum farkı | Toplam düğüm | Bloat indeksi | Süre |
+|---|---:|---:|---:|---:|---:|
+| Raw-Ridge | 3,00 | 1,13 | – | – | 1,00 |
+| Standard-GP | 3,00 | 4,13 | 4,38 | 4,50 | 5,13 |
+| DepthLimit-GP | 4,25 | 4,75 | 3,13 | 3,13 | 4,00 |
+| CPP-GP | 2,88 | 2,63 | 1,56 | 2,00 | 2,75 |
+| NSGA2-GP | 3,75 | 3,13 | 1,44 | 1,00 | 2,25 |
+| SHM-GP | 4,13 | 5,25 | 4,50 | 4,38 | 5,88 |
+| **Friedman p** | 0,499 | 7,4·10⁻⁵ | 1,3·10⁻⁵ | 6,8·10⁻⁶ | 2,8·10⁻⁷ |
+
+İkili karşılaştırmaların hiçbiri Holm düzeltmesi sonrasında anlamlı değildir. Bu, sekiz blokla kaçınılmazdır: erişilebilecek en küçük düzeltilmiş p-değeri 15 çift için 0,117, 10 çift için 0,078'dir.
+
+### 4.3 Veri kümesi içi karşılaştırmalar
+
+Standard-GP'ye göre anlamlı biçimde iyi / farksız / kötü olan veri kümesi sayısı:
+
+| Yöntem | Test R² | Aşırı uyum farkı | Toplam düğüm |
+|---|:---:|:---:|:---:|
+| Raw-Ridge | 2/6/0 | 7/1/0 | – |
+| DepthLimit-GP | 0/8/0 | 0/8/0 | 5/3/0 |
+| CPP-GP | 0/8/0 | 3/5/0 | 8/0/0 |
+| NSGA2-GP | 0/8/0 | 4/4/0 | 8/0/0 |
+| SHM-GP | 0/8/0 | 0/8/0 | 0/8/0 |
+
+![Test R² ve model boyutu ödünleşimi](results/figures/fig3_accuracy_vs_size_pareto.png)
+
+*Veri kümesi başına medyan ve çeyrekler arası aralık; kesikli çizgi Raw-Ridge'in medyan test R² değeridir.*
+
+## 5. Tartışma
+
+* **AS1:** Boyutu doğrudan cezalandıran (CPP) veya amaç olarak ele alan (NSGA2) yöntemler en güçlü küçülmeyi sağladı. Derinlik sınırı kısmi etki gösterdi; yalnızca ağaç derinliğini kısıtlar, ağaç sayısını değil. SHM-GP boyutu anlamlı biçimde azaltmadı. Olası bir açıklama, hoist'in yalnızca mutasyonda devreye girmesi ve büyümenin çaprazlamayla sürmesidir; bu varsayım ayrıca sınanmadı.
+* **AS2:** Küçülmeye eşlik eden bir test R² kaybı saptanmadı. CPP-GP ve NSGA2-GP bazı veri kümelerinde aşırı uyumu azalttı. GP'nin Raw-Ridge'e genel bir üstünlüğü ise görülmedi; Standard-GP iki veri kümesinde anlamlı biçimde geride kaldı.
+* **AS3:** GP yöntemleri arasında medyan süre NSGA2-GP'de en düşük, SHM-GP'de en yüksektir. Daha küçük ağaçların daha ucuz değerlendirilmesi bununla tutarlıdır.
+
+## 6. Geçerliliğe yönelik tehditler
+
+* **İç geçerlilik:** Model seçimi için ayrı doğrulama kümesi yoktur. Nihai model seçim kuralı yöntemler arasında farklıdır (§3.2). CPP ve SHM, §3.2'de belirtilen uyarlamaları içerir.
+* **Dış geçerlilik:** En çok 1000 örnekli sekiz veri kümesi, tek bir aşağı akış öğrenicisi (Ridge) ve ayarlanmamış sabit hiperparametreler kullanıldı.
+* **Yapı geçerliliği:** Düğüm sayısı işlevsel karmaşıklığı ölçmez. Bloat indeksi, iyileşme sıfıra yakınken aşırı büyür; bu nedenle medyanlar raporlanır.
+* **Sonuç geçerliliği:** Sekiz blok ikili testlerin gücünü sınırlar. Tohumlar aynı verinin örtüşen bölmeleri olduğundan veri kümesi içi p-değerleri betimleyicidir.
+* **Küçük örneklem:** 192_vineyard ve 228_elusage test kümeleri 11 örneklidir; R² çok değişkendir ve negatif olabilir. 505_tecator'da ise tüm yöntemlerin medyan R² değeri 0,99'un üzerindedir (tavan etkisi).
+* **Süre ölçümü:** Süreler 12 mantıksal işlemcide paralel yük altında ölçülmüştür; donanıma bağlıdır.
+
+## 7. Sonuç ve gelecek çalışmalar
+
+Bu deney koşullarında kovaryant cimrilik baskısı ve NSGA-II, saptanabilir bir test başarımı kaybı olmadan belirgin biçimde daha küçük modeller üretti. Daha güçlü çıkarım için daha çok ve daha büyük veri kümesi, doğrulama tabanlı model seçimi, hiperparametre duyarlılık analizi, eşdeğerlik testleri ve SHM'nin özgün biçiminin uygulanması gerekir.
+
+## 8. Yeniden üretilebilirlik
+
+### Kurulum ve çalıştırma
+
+Windows PowerShell ve Python 3.10:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:OMP_NUM_THREADS="1"; $env:OPENBLAS_NUM_THREADS="1"; $env:MKL_NUM_THREADS="1"
+.\.venv\Scripts\python.exe src\run_experiment.py --n-jobs -1   # koşular, CSV ve raporlar
+.\.venv\Scripts\python.exe src\verify_results.py               # 8 doğrulama denetimi
+.\.venv\Scripts\python.exe src\plot_results.py                 # 5 şekil
+.\.venv\Scripts\python.exe src\report.py                       # yalnızca raporları yeniler
+.\.venv\Scripts\python.exe -m unittest discover -s src -p "test_*.py"
+.\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace GP_Bloat_Experiment.ipynb --ExecutePreprocessor.timeout=1800
+```
+
+Depodaki checkpoint'ler sayesinde `run_experiment.py` tamamlanmış koşuları yeniden hesaplamaz. `data.py`, `gp_core.py`, `methods.py`, `metrics.py` veya `run_experiment.py` değişirse kod özeti uyuşmaz ve betik hata verir; yeni bir tam koşu için `results\checkpoints` dizinini taşıyın. Kayıtlı tam koşu 12 mantıksal işlemcide yaklaşık 704 saniye sürmüştür ([`run_metadata.json`](results/run_metadata.json)).
+
+`--smoke` seçeneği küçük bir deneme koşusunu `results\smoke` dizinine yazar. `--seeds`, `--pop-size` ve `--generations` bütçeyi değiştirir.
+
+### Doğrulama denetimleri
+
+| Denetim | Sınanan özellik |
+|---|---|
+| Bütünlük | 720 benzersiz satır, tam bütçe, beklenmeyen NaN/Inf yok |
+| Bölme adaleti | Aynı veri kümesi ve tohumda altı yöntem aynı bölmeyi kullanır |
+| Kanarya değişikliği | Test satırlarını bozmak eğitilen modeli değiştirmez |
+| Hedef permütasyonu | Karıştırılmış eğitim hedefiyle test R² ≤ 0,10 |
+| Sentetik veri | Bilinen işlevde tüm GP yöntemleri test R² ≥ 0,90 |
+| Yöntem ayrışması | Derinlik ihlali yok; CPP, NSGA-II ve SHM mekanizmaları etkin |
+| Determinizm | Aynı ortamda yinelenen iki tam koşu kayıtla örtüşür (≤ 10⁻¹²) |
+| İstatistik denetimi | Test sonuçları bağımsız olarak yeniden hesaplanır |
+
+Son sonuç: [**8/8 PASS**](results/verification_report.md). Sızıntı ve sentetik veri denetimleri sabit tohumlu ampirik kontrollerdir, matematiksel kanıt değildir. Farklı platformlarda bit düzeyinde eşitlik garanti edilmez.
+
+### Çıktılar
+
+| Dosya (`results\`) | İçerik |
+|---|---|
+| `raw_results.csv` | Koşu başına tüm ölçütler |
+| `generation_curves.csv` | Nesil başına eğriler |
+| `summary_table.md`, `.tex` | Medyan [Q1, Q3] özet tabloları |
+| `stat_tests.md` | Friedman, ikili Wilcoxon–Holm, A12 |
+| `per_dataset_tests.md` | Veri kümesi içi testler |
+| `verification_report.md` | Doğrulama kanıtları |
+| `figures\` | Beş gri tonlamalı 300 DPI şekil |
+| `checkpoints\` | Koşu başına veri, kod ve bütçe özetli kayıtlar |
+
+```
+src\
+  data.py             veri yükleme ve bölme
+  gp_core.py          ifade ağaçları ve Ridge değerlendirmesi
+  methods.py          altı yöntem
+  metrics.py          yapısal ölçütler ve bloat indeksi
+  run_experiment.py   paralel, sürdürülebilir deney yürütücüsü
+  report.py           özet tablolar ve istatistikler
+  verify_results.py   doğrulama denetimleri
+  plot_results.py     şekiller
+  test_gp_core.py     birim testleri
+```
+
+## Kaynakça
+
+1. Koza, J. R. (1992). *Genetic Programming: On the Programming of Computers by Means of Natural Selection*. MIT Press.
+2. Langdon, W. B., & Poli, R. (1998). Fitness causes bloat. *Soft Computing in Engineering Design and Manufacturing*, 13–22. [doi](https://doi.org/10.1007/978-1-4471-0427-8_2)
+3. Silva, S., & Costa, E. (2009). Dynamic limits for bloat control in genetic programming and a review of past and current bloat theories. *Genetic Programming and Evolvable Machines*, 10(2), 141–179. [doi](https://doi.org/10.1007/s10710-008-9075-9)
+4. Poli, R., & McPhee, N. F. (2008). Parsimony pressure made easy. *GECCO '08*, 1267–1274. [doi](https://doi.org/10.1145/1389095.1389340)
+5. Deb, K., Pratap, A., Agarwal, S., & Meyarivan, T. (2002). A fast and elitist multiobjective genetic algorithm: NSGA-II. *IEEE Transactions on Evolutionary Computation*, 6(2), 182–197. [doi](https://doi.org/10.1109/4235.996017)
+6. Luke, S., & Panait, L. (2006). A comparison of bloat control methods for genetic programming. *Evolutionary Computation*, 14(3), 309–344. [doi](https://doi.org/10.1162/evco.2006.14.3.309)
+7. Zhang, H., Chen, Q., Xue, B., Banzhaf, W., & Zhang, M. (2024). A semantic-based hoist mutation operator for evolutionary feature construction in regression. *IEEE Transactions on Evolutionary Computation*, 28(6), 1689–1703. [doi](https://doi.org/10.1109/TEVC.2023.3331234)
+8. Ni, J., Drieberg, R. H., & Rockett, P. I. (2013). The use of an analytic quotient operator in genetic programming. *IEEE Transactions on Evolutionary Computation*, 17(1), 146–152. [doi](https://doi.org/10.1109/TEVC.2012.2195319)
+9. Romano, J. D., et al. (2021). PMLB v1.0: an open-source dataset collection for benchmarking machine learning methods. *Bioinformatics*, 38(3), 878–880. [doi](https://doi.org/10.1093/bioinformatics/btab727)
+10. Vanneschi, L., Castelli, M., & Silva, S. (2010). Measuring bloat, overfitting and functional complexity in genetic programming. *GECCO '10*, 877–884. [doi](https://doi.org/10.1145/1830483.1830643)
+11. Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research*, 7, 1–30.
+12. Friedman, M. (1937). The use of ranks to avoid the assumption of normality implicit in the analysis of variance. *Journal of the American Statistical Association*, 32(200), 675–701. [doi](https://doi.org/10.1080/01621459.1937.10503522)
+13. Wilcoxon, F. (1945). Individual comparisons by ranking methods. *Biometrics Bulletin*, 1(6), 80–83. [doi](https://doi.org/10.2307/3001968)
+14. Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics*, 6(2), 65–70.
+15. Vargha, A., & Delaney, H. D. (2000). A critique and improvement of the CL common language effect size statistics of McGraw and Wong. *Journal of Educational and Behavioral Statistics*, 25(2), 101–132. [doi](https://doi.org/10.3102/10769986025002101)
