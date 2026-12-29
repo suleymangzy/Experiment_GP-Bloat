@@ -1,9 +1,0 @@
-pmlb==1.0.1.post3
-pandas==2.2.3
-PyYAML==6.0.5
-numpy==1.26.4
-scikit-learn==1.6.1
-threadpoolctl==3.8.0
-scipy==1.13.1
-matplotlib==3.9.4
-psutil==7.2.2
