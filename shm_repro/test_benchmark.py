@@ -1,0 +1,125 @@
+import tempfile
+import unittest
+from dataclasses import asdict
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from sklearn.model_selection import train_test_split
+from threadpoolctl import threadpool_limits
+
+from shm_repro.benchmark import peak_memory_bytes, run, tuples
+from shm_repro.datasets import ROOT
+from shm_repro.engine import PopulationEvaluator
+from shm_repro.pilot import run_pilot
+from shm_repro.ridge import load_ridge_config, select_best_individual
+from shm_repro.semantic import (LexicaseSelector, SemanticCounters, epsilon_lexicase,
+                                load_mad_scope, load_semantic_config, semantic_hoist,
+                                simplify_tree)
+from shm_repro.trees import load_tree_config
+
+
+class BenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        config_path = ROOT / "config.yaml"
+        self.tree = load_tree_config(config_path)
+        self.ridge = load_ridge_config(config_path)
+        self.semantic = load_semantic_config(config_path)
+        self.mad_scope = load_mad_scope(config_path)
+        rng = np.random.default_rng(42)
+        self.x = rng.normal(size=(24, 3))
+        self.y = self.x[:, 0] + self.x[:, 1] ** 2
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+
+    def execute(self, output, method="SHM-GP", cache=0, stop=None, fingerprint="test"):
+        return run(self.x, self.y, "synthetic", 4, 8, 3, 2, self.tree, self.ridge,
+                   self.semantic, self.mad_scope, method, cache, Path(self.temp.name) / output,
+                   fingerprint, {}, {}, stop_after_generation=stop, progress=False)
+
+    def test_cached_matches_original_pilot_and_uncached(self):
+        baseline_best = []
+
+        def capture_best(models):
+            best = select_best_individual(models)
+            baseline_best.append(best)
+            return best
+
+        with threadpool_limits(limits=1):
+            with patch("shm_repro.semantic.semantic_hoist",
+                       side_effect=lambda *a, **k: semantic_hoist(*a, **k, use_cache=False)), \
+                 patch("shm_repro.semantic.simplify_tree",
+                       side_effect=lambda *a, **k: simplify_tree(*a, **k, use_cache=False)), \
+                 patch("shm_repro.pilot.select_best_individual", side_effect=capture_best):
+                expected_curves, expected = run_pilot(
+                    self.x, self.y, 4, 8, 3, 2, self.tree, self.ridge, self.semantic, self.mad_scope
+                )
+            curves, summary = self.execute("cached", cache=64)
+            plain_curves, plain = self.execute("plain")
+        self.assertEqual(expected_curves, curves)
+        self.assertEqual(plain_curves, curves)
+        self.assertEqual(expected["counters"], summary["counters"])
+        self.assertEqual(expected["split_sha256"], summary["split_sha256"])
+        self.assertEqual(expected["test_r2"], summary["test_r2"])
+        self.assertEqual(summary["label"], "pilot_not_thesis_replication")
+        self.assertEqual(list(baseline_best[-1].ridge.loocv_squared_errors),
+                         summary["best_loocv_squared_errors"])
+        self.assertEqual(baseline_best[-1].individual, tuples(summary["best_individual"]))
+        _, test = train_test_split(np.arange(len(self.y)), test_size=0.2, random_state=4,
+                                   shuffle=True)
+        np.testing.assert_array_equal(baseline_best[-1].predict(self.x[test]),
+                                      summary["test_predictions"])
+        for field in ("best_individual", "best_loocv_squared_errors", "test_predictions",
+                      "train_r2", "test_r2", "counters"):
+            self.assertEqual(summary[field], plain[field])
+
+    def test_duplicate_cache_replays_counters_and_depthlimit_never_hoists(self):
+        individual = (("x", 0),) * self.tree.trees_per_individual
+        counter = SemanticCounters()
+        evaluator = PopulationEvaluator(self.x, self.y, self.ridge, self.tree,
+                                        self.semantic, "SHM-GP", 4)
+        cached = evaluator.evaluate([individual, individual], counter)
+        plain_counter = SemanticCounters()
+        plain = PopulationEvaluator(self.x, self.y, self.ridge, self.tree, self.semantic,
+                                    "SHM-GP").evaluate([individual, individual], plain_counter)
+        self.assertEqual(evaluator.hits, 1)
+        self.assertEqual(asdict(counter), asdict(plain_counter))
+        for a, b in zip(cached, plain):
+            self.assertEqual(a.individual, b.individual)
+            np.testing.assert_array_equal(a.ridge.loocv_squared_errors, b.ridge.loocv_squared_errors)
+        depth_counter = SemanticCounters()
+        with patch("shm_repro.engine.prepare_for_selection", side_effect=AssertionError):
+            models = PopulationEvaluator(self.x, self.y, self.ridge, self.tree, self.semantic,
+                                         "DepthLimit", 4).evaluate([individual], depth_counter)
+        self.assertEqual(models[0].individual, individual)
+        self.assertEqual(asdict(depth_counter), asdict(SemanticCounters()))
+
+    def test_lexicase_mad_cache_preserves_selection_and_rng(self):
+        losses = np.random.default_rng(7).random((20, 13))
+        for scope in ("population", "candidates"):
+            old_rng, new_rng = np.random.default_rng(8), np.random.default_rng(8)
+            selector = LexicaseSelector(losses, scope)
+            old = [epsilon_lexicase(losses, old_rng, scope) for _ in range(100)]
+            new = [selector.select(new_rng) for _ in range(100)]
+            self.assertEqual(old, new)
+            self.assertEqual(old_rng.bit_generator.state, new_rng.bit_generator.state)
+
+    def test_checkpoint_resume_and_fingerprint(self):
+        with threadpool_limits(limits=1):
+            for method in ("SHM-GP", "DepthLimit"):
+                uninterrupted = self.execute(method + "_whole", method, cache=32)
+                self.assertIsNone(self.execute(method + "_resumed", method, cache=32, stop=0))
+                with self.assertRaisesRegex(ValueError, "Checkpoint"):
+                    self.execute(method + "_resumed", method, cache=32, fingerprint="different")
+                resumed = self.execute(method + "_resumed", method, cache=32)
+                self.assertEqual(uninterrupted[0], resumed[0])
+                for field in ("best_individual", "best_loocv_squared_errors", "test_predictions",
+                              "train_r2", "test_r2", "counters", "split_sha256"):
+                    self.assertEqual(uninterrupted[1][field], resumed[1][field])
+                again = self.execute(method + "_resumed", method, cache=32)
+                self.assertEqual(resumed, again)
+        self.assertGreater(peak_memory_bytes(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

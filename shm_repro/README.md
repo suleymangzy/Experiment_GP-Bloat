@@ -62,3 +62,27 @@ Küçük bütçeli bir pilot için yerel PMLB önbelleği gereklidir:
 
 Çıktılar `results_thesis\pilot_stage4` içindedir; mevcut pilot dosyaları
 üzerine yazılmaz. Bu deney tezin yeniden üretildiğini iddia etmez.
+
+## DepthLimit ve checkpoint'li süre ölçümü
+
+Seçilen veri kümelerinin PMLB dosyalarını `results_thesis\datasets_cache`
+altında bulundurun; bu üç dosya aşağıdaki komutla indirilebilir. Uzak veri
+kaynağı değişebilir; kullanılan yerel dosyaların özetleri
+`results_thesis\timing_profile\datasets.md` içindedir. Her koşu kendi
+dizinine atomik `checkpoint.json` yazar; aynı komutla devam edilir. Aynı
+çıktı dizinine eşzamanlı iki süreç başlatılmamalıdır. Kod, veri, yapılandırma
+veya parametreler farklıysa devam reddedilir. Önbellek belleğini
+`--cache-entries` ile ayarlayın; `0` önbelleği kapatır. BLAS tek iş
+parçacığıyla çalıştırılır.
+
+```powershell
+.\.venv\Scripts\python.exe -c "from pmlb import fetch_data; [fetch_data(n,local_cache_dir='results_thesis\datasets_cache',dropna=False) for n in ('1089_USCrime','556_analcatdata_apnea2','4544_GeographicalOriginalofMusic')]"
+.\.venv\Scripts\python.exe -m unittest shm_repro.test_datasets shm_repro.test_trees shm_repro.test_ridge shm_repro.test_semantic shm_repro.test_benchmark
+.\.venv\Scripts\python.exe -m shm_repro.benchmark --dataset 1089_USCrime --method SHM-GP --seed 0
+.\.venv\Scripts\python.exe -m shm_repro.benchmark --dataset 1089_USCrime --method DepthLimit --seed 0
+```
+
+Varsayılan bütçe 1000 birey, 100 yavru üretim turu ve 10 elittir; başlangıçla
+birlikte 101 popülasyon değerlendirilir. `summary.json` ve
+`generation_curves.csv` koşu bitince yazılır. 100 turdan az bütçeler yalnız
+pilot olarak kullanılmalıdır ve tez deneyi değildir.

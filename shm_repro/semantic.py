@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+import pickle
 
 import numpy as np
 import yaml
@@ -79,7 +80,7 @@ def load_mad_scope(path):
 
 
 def semantic_hoist(individual, x_train, y_train, config, counters, sqrt_mode="absolute",
-                   expected_tree_count=None):
+                   expected_tree_count=None, use_cache=True):
     if not individual:
         raise ValueError("Cannot hoist an empty individual")
     if expected_tree_count is None:
@@ -103,17 +104,24 @@ def semantic_hoist(individual, x_train, y_train, config, counters, sqrt_mode="ab
 
     target_direction = direction(target)
     candidates = []
+    scores = {}
     for tree in individual:
         tree_candidates = []
         for path in paths(tree):
             candidate = subtree(tree, path)
-            values = evaluate(candidate, x_train, sqrt_mode)
-            candidate_direction = direction(values)
-            score = (abs(float(np.dot(candidate_direction, target_direction)))
-                     if candidate_direction is not None and target_direction is not None else 0.0)
-            if not np.isfinite(score):
-                raise FloatingPointError("Non-finite semantic similarity")
-            key = candidate if config.hash_mode == "structural" else values.tobytes()
+            cache_key = pickle.dumps(candidate, protocol=4) if use_cache else None
+            if cache_key is not None and cache_key in scores:
+                score, key = scores[cache_key]
+            else:
+                values = evaluate(candidate, x_train, sqrt_mode)
+                candidate_direction = direction(values)
+                score = (abs(float(np.dot(candidate_direction, target_direction)))
+                         if candidate_direction is not None and target_direction is not None else 0.0)
+                if not np.isfinite(score):
+                    raise FloatingPointError("Non-finite semantic similarity")
+                key = candidate if config.hash_mode == "structural" else values.tobytes()
+                if cache_key is not None:
+                    scores[cache_key] = (score, key)
             tree_candidates.append((candidate, score, key))
         candidates.append(tree_candidates)
     counters.hoist_calls += 1
@@ -150,8 +158,19 @@ def semantic_hoist(individual, x_train, y_train, config, counters, sqrt_mode="ab
     return result
 
 
-def simplify_tree(tree, x_train, config, counters, sqrt_mode="absolute"):
-    original_values = evaluate(tree, x_train, sqrt_mode)
+def simplify_tree(tree, x_train, config, counters, sqrt_mode="absolute", use_cache=True):
+    values_cache = {}
+
+    def values(node):
+        key = pickle.dumps(node, protocol=4) if use_cache else None
+        if key is not None and key in values_cache:
+            return values_cache[key]
+        result = evaluate(node, x_train, sqrt_mode)
+        if key is not None:
+            values_cache[key] = result
+        return result
+
+    original_values = values(tree)
     if len(original_values) == 0:
         raise ValueError("Pruning requires nonempty training samples")
 
@@ -165,19 +184,19 @@ def simplify_tree(tree, x_train, config, counters, sqrt_mode="absolute"):
             node = subtree(tree, path)
             if node[0] not in ARITY:
                 continue
-            node_values = evaluate(node, x_train, sqrt_mode)
+            node_values = values(node)
             options = []
             if config.constant_prune and close(node_values, node_values[0]):
                 options.append((("const", float(node_values[0])), "constant_prunes"))
             if config.equivalent_prune:
                 for child in node[1:]:
-                    if close(node_values, evaluate(child, x_train, sqrt_mode)):
+                    if close(node_values, values(child)):
                         options.append((child, "equivalent_prunes"))
             for candidate, counter in options:
                 if size(candidate) >= size(node):
                     continue
                 updated = replace(tree, path, candidate)
-                if close(evaluate(updated, x_train, sqrt_mode), original_values):
+                if close(values(updated), original_values):
                     tree = updated
                     setattr(counters, counter, getattr(counters, counter) + 1)
                     changed = True
@@ -217,13 +236,28 @@ def prepare_for_selection(population, x_train, y_train, ridge_config, tree_confi
 
 
 def epsilon_lexicase(losses, rng, mad_scope="population"):
-    losses = np.asarray(losses, dtype=float)
-    if (losses.ndim != 2 or not losses.shape[0] or not losses.shape[1]
-            or not np.isfinite(losses).all() or np.any(losses < 0)):
-        raise ValueError("Losses must be a nonempty finite nonnegative 2D array")
-    if mad_scope not in {"population", "candidates"}:
-        raise ValueError("Invalid mad_scope")
+    return LexicaseSelector(losses, mad_scope).select(rng)
 
+
+class LexicaseSelector:
+    """Reuse population MADs only while the loss matrix remains unchanged."""
+
+    def __init__(self, losses, mad_scope="population"):
+        losses = np.array(losses, dtype=float, copy=True)
+        if (losses.ndim != 2 or not losses.shape[0] or not losses.shape[1]
+                or not np.isfinite(losses).all() or np.any(losses < 0)):
+            raise ValueError("Losses must be a nonempty finite nonnegative 2D array")
+        if mad_scope not in {"population", "candidates"}:
+            raise ValueError("Invalid mad_scope")
+        self.losses = losses
+        self.mad_scope = mad_scope
+        self.population_mads = {}
+
+    def select(self, rng):
+        return _epsilon_lexicase(self.losses, rng, self.mad_scope, self.population_mads)
+
+
+def _epsilon_lexicase(losses, rng, mad_scope, population_mads):
     def median(values):
         ordered = np.sort(values)
         middle = len(ordered) // 2
@@ -234,9 +268,14 @@ def epsilon_lexicase(losses, rng, mad_scope="population"):
 
     candidates = np.arange(losses.shape[0])
     for case in rng.permutation(losses.shape[1]):
-        values = losses[:, case] if mad_scope == "population" else losses[candidates, case]
-        center = median(values)
-        mad = median(np.abs(values - center))
+        if mad_scope == "population" and case in population_mads:
+            mad = population_mads[case]
+        else:
+            values = losses[:, case] if mad_scope == "population" else losses[candidates, case]
+            center = median(values)
+            mad = median(np.abs(values - center))
+            if mad_scope == "population":
+                population_mads[case] = mad
         best = np.min(losses[candidates, case])
         if mad <= np.finfo(float).max - best:
             candidates = candidates[losses[candidates, case] <= best + mad]

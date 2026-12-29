@@ -192,3 +192,29 @@ SR-Forest makalesidir.
 - **Pilot:** `shm_repro.pilot` yalnızca küçük entegrasyon denemesi içindir;
   GSG, diğer yöntemler, checkpoint ve tam tez bütçesi henüz yoktur. 80:20
   bölünmüş test verisi yalnızca son model seçildikten sonra kullanılır.
+
+## DepthLimit ve süre ölçümü — Aşama 5 öncesi
+
+- **Karşılaştırma yorumu:** DepthLimit, SHM-GP ile aynı çok ağaçlı gösterimi,
+  derinlik sınırını, Ridge değerlendirmesini, epsilon-lexicase seçimini,
+  elitizmi, varyasyon bütçesini ve tohuma bağlı 80:20 bölmeyi kullanır.
+  Hoist ve iki budama yalnız SHM-GP'de uygulanır; GSG iki yöntemde de yoktur.
+  Bu seçim kullanıcının talebidir; karşılaştırma yönteminin bütün uygulama
+  ayrıntılarının tez tarafından belirlendiği iddia edilmez.
+- **Nesil sayımı:** Mevcut Aşama 4 pilotu gibi başlangıç popülasyonu nesil 0
+  olarak değerlendirilir; 100 yavru üretim turunun ardından nesil 100 de
+  değerlendirilir. Dolayısıyla 100 tur için 101 popülasyon değerlendirilir.
+  Tezde bu indeksleme açık olmadığından bu bir uygulama yorumudur.
+- **Performans:** Aynı eğitim bölmesindeki bireylerin deterministik
+  değerlendirmeleri sınırlı bir LRU önbellekte saklanır; sayaçlar önbellekten
+  yeniden oynatılır. Hoist içinde alt ağaç puanları, tek bir budama sırasında
+  alt ağaç çıktıları ve aynı kayıp matrisinin popülasyon MAD'leri saklanır.
+  Hesap sayıları değil algoritmik sayaçlar raporlanır. BLAS tek iş parçacığıyla
+  çalışır; checkpoint bu seçimi, sürümleri ve ilgili kodun ve verinin özetini
+  doğrular. İstenen önbellek büyüklüğü komut satırında ayarlanabilir.
+- **Bellek ve süre:** Süre veri yüklemesinden sonraki evrim ve checkpoint
+  işlemlerinin birikimli duvar saatidir; süreç yeniden başlarsa yalnız çalışan
+  ve checkpoint'e kaydedilen dönemler toplanır. Kesintide son checkpoint
+  sonrasında kaybedilen hesap süresi toplama girmez. Windows'ta süreç başına `PeakWorkingSetSize` ölçülür,
+  kesintili çalışmada süreçlerin en yüksek değeri raporlanır. Bu değer sistemin
+  toplam bellek tüketimi veya çoklu süreç toplamı değildir.

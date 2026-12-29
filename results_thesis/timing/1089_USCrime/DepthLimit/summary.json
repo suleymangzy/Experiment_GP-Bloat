@@ -1,0 +1,443 @@
+{
+  "label": "full_budget_timing_not_full_replication",
+  "dataset": "1089_USCrime",
+  "method": "DepthLimit",
+  "seed": 0,
+  "population_size": 1000,
+  "generations": 100,
+  "evaluated_populations": 101,
+  "elite_count": 10,
+  "training_samples": 37,
+  "test_samples": 10,
+  "split_sha256": "1dc355f57a8e372530927de9fd65554ae1aa22ef2ce52b3b714385a2f468847c",
+  "run_fingerprint": "56f9a10d25f677f4b8495b878ef62896c46a2fdb0b054c2e3c827dd0d74846a7",
+  "elapsed_seconds": 193.9634839000064,
+  "peak_process_working_set_bytes": 152993792,
+  "train_r2": 0.9943900305559084,
+  "test_r2": 0.3711537220534318,
+  "mean_tree_size": 8.3,
+  "total_nodes": 83,
+  "best_individual": [
+    [
+      "sub",
+      [
+        "sin",
+        [
+          "sub",
+          [
+            "max",
+            [
+              "x",
+              7
+            ],
+            [
+              "x",
+              6
+            ]
+          ],
+          [
+            "mul",
+            [
+              "x",
+              2
+            ],
+            [
+              "x",
+              9
+            ]
+          ]
+        ]
+      ],
+      [
+        "sqrt",
+        [
+          "x",
+          9
+        ]
+      ]
+    ],
+    [
+      "sin",
+      [
+        "x",
+        4
+      ]
+    ],
+    [
+      "x",
+      3
+    ],
+    [
+      "x",
+      2
+    ],
+    [
+      "mul",
+      [
+        "max",
+        [
+          "max",
+          [
+            "sqrt",
+            [
+              "min",
+              [
+                "x",
+                8
+              ],
+              [
+                "aq",
+                [
+                  "x",
+                  10
+                ],
+                [
+                  "x",
+                  6
+                ]
+              ]
+            ]
+          ],
+          [
+            "x",
+            7
+          ]
+        ],
+        [
+          "x",
+          9
+        ]
+      ],
+      [
+        "x",
+        10
+      ]
+    ],
+    [
+      "sin",
+      [
+        "min",
+        [
+          "max",
+          [
+            "x",
+            8
+          ],
+          [
+            "x",
+            9
+          ]
+        ],
+        [
+          "aq",
+          [
+            "aq",
+            [
+              "aq",
+              [
+                "sin",
+                [
+                  "x",
+                  6
+                ]
+              ],
+              [
+                "x",
+                10
+              ]
+            ],
+            [
+              "x",
+              10
+            ]
+          ],
+          [
+            "max",
+            [
+              "x",
+              7
+            ],
+            [
+              "max",
+              [
+                "x",
+                10
+              ],
+              [
+                "x",
+                6
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "negative",
+      [
+        "min",
+        [
+          "min",
+          [
+            "x",
+            8
+          ],
+          [
+            "aq",
+            [
+              "aq",
+              [
+                "sin",
+                [
+                  "x",
+                  2
+                ]
+              ],
+              [
+                "x",
+                6
+              ]
+            ],
+            [
+              "min",
+              [
+                "x",
+                4
+              ],
+              [
+                "sqrt",
+                [
+                  "mul",
+                  [
+                    "x",
+                    12
+                  ],
+                  [
+                    "sub",
+                    [
+                      "max",
+                      [
+                        "x",
+                        7
+                      ],
+                      [
+                        "x",
+                        6
+                      ]
+                    ],
+                    [
+                      "mul",
+                      [
+                        "x",
+                        2
+                      ],
+                      [
+                        "sqrt",
+                        [
+                          "x",
+                          9
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "x",
+          11
+        ]
+      ]
+    ],
+    [
+      "add",
+      [
+        "min",
+        [
+          "x",
+          2
+        ],
+        [
+          "x",
+          9
+        ]
+      ],
+      [
+        "sub",
+        [
+          "min",
+          [
+            "sqrt",
+            [
+              "x",
+              9
+            ]
+          ],
+          [
+            "x",
+            0
+          ]
+        ],
+        [
+          "x",
+          12
+        ]
+      ]
+    ],
+    [
+      "x",
+      12
+    ],
+    [
+      "cos",
+      [
+        "min",
+        [
+          "sqrt",
+          [
+            "x",
+            9
+          ]
+        ],
+        [
+          "x",
+          0
+        ]
+      ]
+    ]
+  ],
+  "best_loocv_squared_errors": [
+    0.09740917303716397,
+    0.012186314053809127,
+    0.00039774568573098417,
+    0.0014862604954382077,
+    0.004850301824103074,
+    9.699043452520579e-05,
+    0.013406130926324426,
+    7.204344287984546e-05,
+    0.014845306538650427,
+    0.007620981094952426,
+    0.0052642311860791775,
+    0.001134246581528539,
+    0.02147662853471937,
+    0.016262689725350644,
+    0.015008378760188276,
+    0.0010650771349023302,
+    0.00025854534148925137,
+    0.007248363594811795,
+    0.019418591307956753,
+    0.0006910901059479252,
+    0.011944668998881617,
+    0.010027897550336356,
+    0.010904578585067637,
+    0.02526227711434548,
+    0.00547624402737608,
+    0.004925243693363827,
+    0.002660260737813669,
+    0.010131034482917571,
+    0.001584510569735381,
+    0.016979309963192628,
+    0.0002659842513105547,
+    0.000738489311944755,
+    0.0020542686846643427,
+    0.024163202146110268,
+    0.0006195188711337149,
+    0.0012838966035580938,
+    0.033983806261630216
+  ],
+  "test_predictions": [
+    156.97149594965492,
+    143.6053440053488,
+    221.81064815797913,
+    139.7202437693351,
+    124.40173259664826,
+    208.2912310108396,
+    207.70769911186636,
+    189.45760511203102,
+    212.2366067953718,
+    184.11721955254288
+  ],
+  "counters": {
+    "hoist_calls": 0,
+    "hoist_changed": 0,
+    "underfilled": 0,
+    "empty": 0,
+    "duplicate_skips": 0,
+    "equivalent_prunes": 0,
+    "constant_prunes": 0,
+    "reevaluations": 0
+  },
+  "cache_entries": 2048,
+  "versions": {
+    "python": "3.10.11",
+    "numpy": "1.26.4",
+    "pandas": "2.2.3",
+    "sklearn": "1.6.1",
+    "pyyaml": "6.0.5",
+    "threadpoolctl": "3.8.0",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "blas": [
+      {
+        "internal_api": "openblas",
+        "version": "0.3.23.dev",
+        "architecture": "Prescott"
+      },
+      {
+        "internal_api": "openmp",
+        "version": null,
+        "architecture": null
+      },
+      {
+        "internal_api": "openblas",
+        "version": "0.3.27",
+        "architecture": "Haswell"
+      }
+    ]
+  },
+  "config": {
+    "datasets": {
+      "metadata_path": null
+    },
+    "representation": {
+      "trees_per_individual": 10,
+      "initial_min_depth": 0,
+      "initial_max_depth": 6,
+      "max_depth": 10,
+      "grow_terminal_probability": null,
+      "sqrt_mode": "absolute",
+      "depth_limit_policy": "keep_parent",
+      "probability_application": "per_round",
+      "crossover_probability": 0.9,
+      "crossover_include_root": false,
+      "mutation_probability": 0.1,
+      "mutation_method": "full",
+      "mutation_min_depth": 0,
+      "mutation_max_depth": 2
+    },
+    "lexicase": {
+      "mad_scope": "population"
+    },
+    "shm": {
+      "check_duplicates": true,
+      "hash_mode": "structural",
+      "underfilled_policy": "keep",
+      "empty_policy": "keep_original",
+      "equivalent_prune": true,
+      "constant_prune": true,
+      "absolute_tolerance": 1e-08,
+      "relative_tolerance": 0.0,
+      "pruning_order": "after_hoist",
+      "reevaluation": "on_change"
+    },
+    "ridge": {
+      "alphas": [
+        0.1,
+        1.0,
+        10.0
+      ],
+      "standardize_constructed_features": true
+    }
+  }
+}
