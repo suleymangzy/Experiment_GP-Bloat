@@ -148,4 +148,47 @@ SR-Forest makalesidir.
 - **Nihai model:** Tez 3.2.1 en düşük ortalama kare hatasını belirtir ancak
   bunun hangi hata olduğu açık değildir. Önceki istem doğrultusunda en düşük
   **ortalama LOOCV kare hatası** seçilir; eşitlikte ilk aday korunur. Bu bir
-  yorumdur ve model seçimi henüz evrim döngüsüne bağlanmamıştır.
+  yorumdur; model seçimi pilot döngüsüne bağlanmıştır, tam deney henüz yoktur.
+
+## SHM, budama ve lexicase — Aşama 4
+
+- **Hoist:** Tez Algoritma 1 her ağacın kökü dâhil alt ağaçlarını tarar,
+  pozitif en büyük merkezlenmiş mutlak kosinüslü ve daha önce seçilmemiş
+  ağacı ekler. Varsayılan `shm.hash_mode: structural`, güncel kaynağın metin
+  anahtarı seçimiyle uyumludur; `semantic` seçeneği eğitim çıktı baytlarını
+  tam karşılaştırır, `check_duplicates: false` kontrolü kapatır. Semantik
+  bayt eşitliği yaklaşık eşitlik değildir.
+- **Eksik veya boş sonuç:** Tezde bunların sonraki nesilde nasıl işleneceği
+  yoktur. `underfilled_policy: keep` ile 10'dan az fakat en az bir ağaçla
+  devam edilir; `empty_policy: keep_original` ile hiç ağaç seçilemezse
+  orijinal birey korunur. Her ikisi `raise` olarak değiştirilebilir.
+  `underfilled` sayacı boş olmayan ve yapılandırılmış ağaç sayısından az
+  sonuçları, `empty` ise sıfır sonuçları sayar; birbirlerini kapsamazlar.
+  `duplicate_skips`, tarama sırasında atlanan adayları sayar; aynı aday
+  yinelemeli taramada birden fazla kez sayılabilir.
+  Eksik bireylerin her ebeveyni için de yapılandırılmış 10 varyasyon turu
+  kullanılması bir yorumdur.
+- **Budamalar:** Tezde sayısal tolerans yoktur. Varsayılan mutlak `1e-8`,
+  göreli `0` kullanılır ve ikisi yapılandırılabilir. İki strateji ayrı ayrı
+  kapatılabilir. Sabit değer eğitim çıktısının ilk değeridir. Her yerel
+  değiştirme, ağaç kökünün *başlangıçtaki* eğitim çıktısına da tolerans
+  içinde kalması şartıyla kabul edilir; böylece yerel farkların üst
+  düğümlerde büyümesi önlenir. Bu yalnız eğitim kümesindeki davranışı
+  korur, görülmemiş girdilerde eşdeğerlik garantisi vermez.
+  [`evaluation.py:919-922,965-969`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/evaluation.py#L919-L922)
+  güncel kaynakta eşdeğerlik için tam dizi eşitliği, sabitlik için
+  `np.unique` kullanıldığını gösterir; `1e-8` bu kaynaktan farklıdır.
+- **İşlem sırası ve değerlendirme:** Tez budamaların hoist'e göre kesin
+  zamanını açıklamaz. Varsayılan hoist'ten sonra budamadır;
+  `pruning_order: before_hoist` alternatiftir. Birey değiştiğinde seçimden
+  önce yeniden değerlendirilmesi kullanıcı talebidir ve tezde açık değildir;
+  `reevaluation: always` ile değişmeyenler de yeniden değerlendirilebilir.
+  `reevaluations`, bu ek fit işlemlerini sayar.
+- **Lexicase:** MAD varsayılan olarak ilk popülasyonun ilgili örneğindeki
+  kayıplarından, minimum ise kalan adaylardan hesaplanır; `<=` kullanılır.
+  `lexicase.mad_scope: candidates`, güncel EvolutionaryForest'ın kalan
+  adaylardan MAD hesaplama davranışını seçer. Her durumda sonlu negatif
+  olmayan hata vektörleri gerekir.
+- **Pilot:** `shm_repro.pilot` yalnızca küçük entegrasyon denemesi içindir;
+  GSG, diğer yöntemler, checkpoint ve tam tez bütçesi henüz yoktur. 80:20
+  bölünmüş test verisi yalnızca son model seçildikten sonra kullanılır.

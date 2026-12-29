@@ -222,8 +222,8 @@ def enforce_depth(candidate, parent, config):
 
 def vary_pair(parent_a, parent_b, rng, n_features, config):
     m = config.trees_per_individual
-    if len(parent_a) != m or len(parent_b) != m:
-        raise ValueError("Each parent must have the configured number of trees")
+    if not (0 < len(parent_a) <= m and 0 < len(parent_b) <= m):
+        raise ValueError("Each parent must have between one and the configured number of trees")
     if any(depth(tree) > config.max_depth for tree in parent_a + parent_b):
         raise ValueError("Parent exceeds maximum depth")
     a, b = parent_a, parent_b

@@ -43,3 +43,22 @@ döndürülür. Sabit ön işleme ile LOOCV arasındaki sınırlama için
 ```powershell
 .\.venv\Scripts\python.exe -m unittest shm_repro.test_datasets shm_repro.test_trees shm_repro.test_ridge
 ```
+
+## SHM ve entegrasyon pilotu
+
+`shm_repro.semantic`, eğitim verisi üzerinde hoist, hash, budamalar ve
+epsilon-lexicase uygular; değişen bireyler seçimden önce yeniden
+değerlendirilir. Aşama 4 testleri:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest shm_repro.test_datasets shm_repro.test_trees shm_repro.test_ridge shm_repro.test_semantic
+```
+
+Küçük bütçeli bir pilot için yerel PMLB önbelleği gereklidir:
+
+```powershell
+.\.venv\Scripts\python.exe -m shm_repro.pilot --dataset 192_vineyard --population 12 --generations 3 --seed 0 --elites 2
+```
+
+Çıktılar `results_thesis\pilot_stage4` içindedir; mevcut pilot dosyaları
+üzerine yazılmaz. Bu deney tezin yeniden üretildiğini iddia etmez.
