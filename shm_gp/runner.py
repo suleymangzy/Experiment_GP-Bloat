@@ -1,0 +1,229 @@
+"""Schedule checkpointed GP and RidgeCV runs for the configured experiment."""
+
+import argparse
+import hashlib
+import io
+import json
+import subprocess
+import time
+from pathlib import Path
+
+import numpy as np
+import psutil
+import yaml
+from sklearn.linear_model import RidgeCV
+from sklearn.metrics import r2_score
+from sklearn.model_selection import LeaveOneOut
+from threadpoolctl import threadpool_limits
+
+from shm_gp.benchmark import ROOT, atomic_write, fingerprint, peak_memory_bytes, run
+from shm_gp.data import fetch_pmlb_data, split_dataset
+from shm_gp.engine import METHODS
+from shm_gp.ridge import load_ridge_config
+from shm_gp.scheduler import run_batch
+from shm_gp.semantic import load_mad_scope, load_semantic_config
+from shm_gp.trees import load_tree_config
+
+
+DEFAULT_CONFIG = ROOT / "configs" / "experiment.yaml"
+DATASET_GROUPS = {
+    "linear_reference_competitive": [
+        "547_no2", "294_satellite_image", "1028_SWD", "574_house_16H",
+    ],
+    "nonlinear": [
+        "197_cpu_act", "nikuradse_2", "201_pol", "first_principles_supernovae_zr",
+    ],
+}
+
+
+def load_config(path):
+    with Path(path).open(encoding="utf-8") as file:
+        config = yaml.safe_load(file)
+    if not isinstance(config, dict):
+        raise ValueError("Experiment configuration must be a mapping")
+    groups = config["datasets"]
+    if not isinstance(groups, dict) or not groups:
+        raise ValueError("Dataset groups must be a nonempty mapping")
+    names = [name for group in groups.values() for name in group]
+    if not names or len(names) != len(set(names)):
+        raise ValueError("Dataset names must be nonempty and unique")
+    if config["methods"] != list(METHODS):
+        raise ValueError("Configured GP methods do not match implemented methods")
+    if config["reference"] != "RidgeCV":
+        raise ValueError("Unsupported reference method")
+    expected = {
+        "DTS": {"tournament_size": 7, "parsimony": 1.4},
+        "Tarpeian": {"rate": 0.3}, "PAP": {"rate": 0.5},
+        "alpha-MOGP": {"initial_alpha": 0, "step": 90},
+        "TS-S": {"tournament_size": 7},
+    }
+    if config["method_parameters"] != expected or config["offspring_rounds_per_pair"] != 10:
+        raise ValueError("Unsupported method settings or offspring round count")
+    if config["representation"]["trees_per_individual"] != 10:
+        raise ValueError("The current operators require ten trees and ten rounds")
+    if config["selection"] != "automatic_epsilon_lexicase" or config["gsg"] is not False:
+        raise ValueError("Unsupported selection or GSG setting")
+    if config["functions"] != [
+            "Add", "Sub", "Mul", "AQ", "Sin", "Cos", "SqrtAbs", "Max", "Min", "Negative"]:
+        raise ValueError("Configured functions do not match the GP operators")
+    if config["ridge_cv"] != "LOOCV" or config["ridge"]["alphas"] != [0.1, 1.0, 10.0]:
+        raise ValueError("Unsupported Ridge CV or alpha settings")
+    return config
+
+
+def validate_main_design(config):
+    if (config["datasets"] != DATASET_GROUPS or config["seeds"] != list(range(5))
+            or (config["population_size"], config["generations"], config["elites"])
+            != (200, 100, 2)):
+        raise ValueError("The batch runner requires the preregistered dataset and budget design")
+    tree = config["representation"]
+    required = {
+        "initial_min_depth": 0, "initial_max_depth": 6, "max_depth": 10,
+        "sqrt_mode": "absolute", "probability_application": "per_round",
+        "crossover_probability": 0.9, "mutation_probability": 0.1,
+    }
+    if any(tree.get(key) != value for key, value in required.items()):
+        raise ValueError("The batch runner requires the preregistered tree design")
+
+
+def datasets(config):
+    return [(name, group) for group, names in config["datasets"].items() for name in names]
+
+
+def cache_dataset(name, data_dir):
+    path = Path(data_dir) / f"{name}.npz"
+    if not path.exists():
+        X, y = fetch_pmlb_data(name)
+        buffer = io.BytesIO()
+        np.savez_compressed(buffer, X=np.asarray(X), y=np.asarray(y))
+        atomic_write(path, buffer.getvalue())
+    return path
+
+
+def make_jobs(config, raw_dir, config_path, selected_dataset=None,
+              selected_seed=None, selected_method=None):
+    names = dict(datasets(config))
+    methods = config["methods"] + [config["reference"]]
+    if selected_dataset is not None and selected_dataset not in names:
+        raise ValueError("Unknown dataset")
+    if selected_seed is not None and selected_seed not in config["seeds"]:
+        raise ValueError("Unknown seed")
+    if selected_method is not None and selected_method not in methods:
+        raise ValueError("Unknown method")
+    return [
+        {"dataset": dataset, "group": group, "seed": seed, "method": method,
+         "output": Path(raw_dir) / "runs" / dataset / method / f"seed_{seed:02d}",
+         "config": Path(config_path)}
+        for seed in config["seeds"] if selected_seed is None or seed == selected_seed
+        for dataset, group in datasets(config)
+        if selected_dataset is None or dataset == selected_dataset
+        for method in methods if selected_method is None or method == selected_method
+    ]
+
+
+def run_ridge(X, y, dataset, seed, output, digest, versions, alphas, config):
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = output / "checkpoint.json"
+    if checkpoint_path.exists():
+        checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+        if checkpoint["fingerprint"] != digest or not checkpoint["complete"]:
+            raise ValueError("Ridge checkpoint does not match the run")
+        atomic_write(output / "summary.json", json.dumps(checkpoint["summary"], indent=2))
+        return checkpoint["summary"]
+    if (output / "summary.json").exists():
+        raise FileExistsError("Ridge summary exists without a checkpoint")
+    start = time.perf_counter()
+    data = split_dataset(X, y, seed, dataset)
+    estimator = RidgeCV(alphas=alphas, cv=LeaveOneOut(), scoring="neg_mean_squared_error")
+    estimator.fit(data.X_train, data.y_train)
+    train_predictions = data.test_predictions(estimator.predict(data.X_train))
+    test_predictions = data.test_predictions(estimator.predict(data.X_test))
+    train_r2 = float(r2_score(data.y_train_raw, train_predictions))
+    test_r2 = float(r2_score(data.y_test, test_predictions))
+    summary = {
+        "dataset": dataset, "method": "RidgeCV", "seed": seed,
+        "train_r2": train_r2, "test_r2": test_r2, "gap": train_r2 - test_r2,
+        "mean_tree_size": None, "total_nodes": None,
+        "elapsed_seconds": time.perf_counter() - start,
+        "peak_process_working_set_bytes": peak_memory_bytes(),
+        "alpha": float(estimator.alpha_), "run_fingerprint": digest, "versions": versions,
+        "config": config,
+    }
+    checkpoint = {"fingerprint": digest, "complete": True, "summary": summary}
+    atomic_write(checkpoint_path, json.dumps(checkpoint, allow_nan=False))
+    atomic_write(output / "summary.json", json.dumps(summary, indent=2, allow_nan=False))
+    return summary
+
+
+def run_worker(dataset, method, seed, config_path, data_dir, output):
+    config = load_config(config_path)
+    make_jobs(config, Path(output).parent, config_path, dataset, seed, method)
+    path = Path(data_dir) / f"{dataset}.npz"
+    with np.load(path, allow_pickle=False) as archive:
+        X, y = archive["X"], archive["y"]
+    parameters = {
+        "dataset": dataset, "method": method, "seed": seed,
+        "population": config["population_size"], "generations": config["generations"],
+        "elites": config["elites"], "blas_threads": 1, "cache_entries": 2048,
+    }
+    digest, versions = fingerprint(config_path, path, parameters)
+    versions["dataset_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    with threadpool_limits(limits=1):
+        if method == "RidgeCV":
+            return run_ridge(X, y, dataset, seed, output, digest, versions,
+                             load_ridge_config(config_path).alphas, config)
+        return run(X, y, dataset, seed, config["population_size"], config["generations"],
+                   config["elites"], load_tree_config(config_path),
+                   load_ridge_config(config_path), load_semantic_config(config_path),
+                   load_mad_scope(config_path), method, 2048, output, digest, config, versions)
+
+
+def require_committed_plan():
+    subprocess.run(["git", "cat-file", "-e", "HEAD:docs/PROTOCOL.md"],
+                   cwd=ROOT, check=True)
+    subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "docs/PROTOCOL.md"],
+                   cwd=ROOT, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--results", type=Path, default=ROOT / "results")
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--dataset")
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--method")
+    parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if args.worker:
+        if any(value is None for value in (args.dataset, args.seed, args.method,
+                                            args.data_dir, args.output)):
+            parser.error("Worker requires dataset, seed, method, data directory and output")
+        run_worker(args.dataset, args.method, args.seed, args.config, args.data_dir, args.output)
+        return
+    if args.workers < 1:
+        parser.error("workers must be positive")
+    require_committed_plan()
+    config = load_config(args.config)
+    validate_main_design(config)
+    raw = args.results / "raw"
+    data_dir = raw / "datasets"
+    log_dir = args.results / "logs"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    jobs = make_jobs(config, raw, args.config.resolve(), args.dataset, args.seed, args.method)
+    for name in dict.fromkeys(job["dataset"] for job in jobs):
+        cache_dataset(name, data_dir)
+    outcome = run_batch(jobs, args.workers, data_dir,
+                        event_log=log_dir / "events.jsonl",
+                        min_available_bytes=int(psutil.virtual_memory().total * 0.2))
+    failures = [item for item in outcome["results"] if item["exit_code"] != 0]
+    if failures:
+        raise SystemExit(f"{len(failures)} runs failed; checkpoints and logs were preserved")
+
+
+if __name__ == "__main__":
+    main()

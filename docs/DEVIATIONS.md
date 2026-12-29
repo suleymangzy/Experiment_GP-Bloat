@@ -4,6 +4,60 @@
 > katalog ve bu kayıtların eski yapılandırma yolu artık kullanılmamaktadır.
 > Yeni sekiz kümeli karşılaştırmanın uygulanması ve sapma incelemesi tamamlanmadı.
 
+## Sekiz kümeli karşılaştırma: uygulama notları
+
+- **Veri:** Pilotun
+  [`a61f9f6:vjm_pilot/data.py`](https://github.com/suleymangzy/vjm-gp-pilot/blob/a61f9f6761acc51781b513010abe5a512cd19b76/vjm_pilot/data.py)
+  bölmesi, ölçeklemesi ve kırpması izlenir. Genişletilmiş kümeler için
+  PMLB `7c1f4bdc00136dc2e55c87fa6b8ba6e8af6d1a68` kullanılır;
+  diğer kümeler pilot gibi `pmlb.fetch_data` ile alınır ve içerikleri bu
+  işlem tarafından ayrıca sabitlenmez. İndirilen dizi çiftinin yerel önbelleği
+  ve SHA-256 özeti koşular boyunca korunur; analiz veri uyuşmazlığında durur.
+  Pilot kodu tezin veri protokolü değildir;
+  bu veri seçimi kullanıcının karşılaştırılabilirlik talebidir.
+- **DTS:** İki adet yedi bireylik uygunluk turnuvasının kazananları arasında
+  küçük olan 0,7 olasılıkla seçilir. Eşit boyutta adaylar eşit olasılıklıdır.
+  Kaynak: EvolutionaryForest
+  [`forest.py:3036-3044`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/forest.py#L3036-L3044).
+- **Tarpeian:** Tezin PDF 107–108'deki kötü uygunluk ataması yerine kaynak
+  uygulamadaki gibi ortalama boyuttan büyük yavruların %30'u elenir.
+  Elenenlerin yerine, nüfus ve iki elit korunacak şekilde yeni yavru üretilir;
+  bu tekrar üretimi çok ağaçlı uygulama için bir uyarlamadır. Kaynak:
+  [`tarpeian.py:19-29`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/tarpeian.py#L19-L29).
+- **PAP:** Ebeveyn çifti başına 0,5 olasılıkla kök dışı işlev düğümlerinden biri
+  her ağaçta seçilir; alt ağaç yeni bireye taşınır ve eski yerine rastgele
+  özellik terminali konur. Kaynağın terminal kümesi uygulamaya bağlı olduğundan
+  burada mevcut temsilin özellik terminalleri kullanılır. İki elit ve sabit
+  nüfus korunur; tek sayıda yere taşan son yavru alınmaz. Kaynak:
+  [`prune_and_plant.py:22-56`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/prune_and_plant.py#L22-L56),
+  [`forest.py:5304-5312`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/forest.py#L5304-L5312).
+- **alpha-MOGP:** Başlangıç alpha 0, uyarlama adımı 90 ve DEAP NSGA-II
+  kullanılır. Kaynağın çevresel seçimine ek olarak istenen iki uygunluk eliti
+  zorunlu korunur; NSGA-II kalan yerleri doldurur. Tarihsel minimum ve maksimum
+  boyut eşitse kaynak formülünün paydası sıfır olur; bu durumda alpha değişmez.
+  Kaynak: [`alpha_dominance.py:14-67`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/alpha_dominance.py#L14-L67).
+- **TS-S:** Her seçimde başlangıç adayından sonra yedi adayla Wilcoxon
+  karşılaştırması yapılır. `p < 0,05` ise uygunluk, değilse boyut tercih edilir;
+  özdeş hata vektörleri kaynak uygulama gibi değiştirilmez. Durum başına Ridge
+  LOOCV karesel hataları kullanılır. Kaynak:
+  [`selection.py:1090-1110`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/selection.py#L1090-L1110).
+- **DSA:** Tezin PDF 108'deki ortalama ağaç boyutunu temel alır; referans
+  kodda eşik gen sayılarının ortalaması olarak hesaplanmaktadır. Rastgele
+  alt ağacın eğitimdeki semantiği, küçük bir rastgele ağaç ve çarpanla
+  yaklaştırılır. Referansın son denemeyi boyut koşulu sağlanmasa da
+  kullanabilmesinden farklı olarak 1000 denemede küçük ağaç bulunamazsa veya
+  semantik normu sıfırsa ağaç korunur ve uyarı kaydedilir. Derinlik sınırını
+  aşan değişiklik de reddedilir. Kaynak:
+  [`direct_semantic_approximation.py:20-53`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/direct_semantic_approximation.py#L20-L53).
+- **Ortak bütçe ve ölçüm:** 200 birey için iki elit, tezdeki %1 elit oranının
+  bu bütçeye uygulanmasıdır; sekiz küme, beş tohum, 100 nesil, GSG'nin kapalı
+  olması ve Ridge alpha kümesi kullanıcı protokolüdür. Ebeveyn çiftinde on
+  çaprazlama denemesi ve her yavruda on mutasyon denemesi bağımsız olasılıklarla
+  yapılır. Giriş ve hedef ölçekleyicileri dış eğitim kümesinde, oluşturulmuş
+  özelliklerin ölçekleyicisi de aynı eğitim kümesinde fit edilir; Ridge LOOCV
+  hesaplanırken bu ölçekleyiciler yeniden fit edilmez. Model süresi veri
+  indirme ve yüklemeyi dışlar; tepe bellek koşu başına sürecin tepe değeridir.
+
 ## PDF sayfa numaraları
 
 - **Tez:** Kullanılan `docs/thesis.pdf` dosyasında Bölüm 3, 1'den

@@ -7,10 +7,12 @@ import pickle
 import numpy as np
 
 from shm_gp.ridge import fit_individual
+from shm_gp.methods import (double_tournament, prune_and_plant, statistics_tournament,
+                            tarpeian_filter)
 from shm_gp.semantic import LexicaseSelector, SemanticCounters, prepare_for_selection
 from shm_gp.trees import size, vary_pair
 
-METHODS = ("SHM-GP", "DepthLimit")
+METHODS = ("SHM-GP", "DepthLimit", "DTS", "Tarpeian", "PAP", "alpha-MOGP", "TS-S", "DSA")
 
 
 class PopulationEvaluator:
@@ -71,7 +73,7 @@ def mean_tree_size(population):
 
 
 def next_population(fitted, population_size, elite_count, rng, n_features,
-                    tree_config, mad_scope):
+                    tree_config, mad_scope, method="SHM-GP"):
     if len(fitted) != population_size:
         raise ValueError("Fitted population size mismatch")
     if not 0 <= elite_count < population_size:
@@ -82,9 +84,26 @@ def next_population(fitted, population_size, elite_count, rng, n_features,
     elite_indices = sorted(range(population_size),
                            key=lambda i: fitted[i].ridge.mean_loocv_mse)[:elite_count]
     offspring = [population[i] for i in elite_indices]
+
+    def select():
+        if method == "DTS":
+            return double_tournament(fitted, rng)
+        if method == "TS-S":
+            return statistics_tournament(fitted, rng)
+        return selector.select(rng)
+
     while len(offspring) < population_size:
-        a = population[selector.select(rng)]
-        b = population[selector.select(rng)]
-        children = vary_pair(a, b, rng, n_features, tree_config)
-        offspring.extend(children[:population_size - len(offspring)])
+        candidates = []
+        needed = population_size - len(offspring)
+        while len(candidates) < needed:
+            a = population[select()]
+            b = population[select()]
+            children = vary_pair(a, b, rng, n_features, tree_config)
+            if method == "PAP" and rng.random() < 0.5:
+                children = prune_and_plant(children, rng, n_features)
+            candidates.extend(children)
+        candidates = candidates[:needed]
+        if method == "Tarpeian":
+            candidates = tarpeian_filter(candidates, rng)
+        offspring.extend(candidates)
     return offspring

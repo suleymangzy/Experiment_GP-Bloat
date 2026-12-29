@@ -1,4 +1,4 @@
-"""Checkpointed full-budget SHM-GP and DepthLimit timing runs."""
+"""Checkpointed GP evolution and output persistence."""
 
 import csv
 import ctypes
@@ -16,12 +16,16 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import deap
+import scipy
 import sklearn
 import threadpoolctl
 import yaml
 from sklearn.metrics import r2_score
-from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from shm_gp.data import split_indices
 from shm_gp.engine import METHODS, PopulationEvaluator, mean_tree_size, next_population
+from shm_gp.methods import alpha_environmental_selection, approximate_subtrees
 from shm_gp.ridge import select_best_individual
 from shm_gp.semantic import SemanticCounters
 from shm_gp.trees import initialize_population, size
@@ -64,8 +68,10 @@ def peak_memory_bytes():
 
 def atomic_write(path, text):
     path = Path(path)
+    binary = isinstance(text, bytes)
+    options = {} if binary else {"encoding": "utf-8", "newline": ""}
     with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", newline="", dir=path.parent,
+        mode="wb" if binary else "w", dir=path.parent, **options,
         prefix=path.name + ".", suffix=".tmp", delete=False,
     ) as file:
         temporary = Path(file.name)
@@ -89,12 +95,15 @@ def atomic_write(path, text):
 
 def fingerprint(config_path, data_path, parameters):
     digest = hashlib.sha256()
-    for path in (config_path, data_path, Path(__file__), ROOT / "shm_gp" / "engine.py",
+    for path in (config_path, data_path, Path(__file__), ROOT / "shm_gp" / "data.py",
+                 ROOT / "shm_gp" / "engine.py", ROOT / "shm_gp" / "methods.py",
+                 ROOT / "shm_gp" / "runner.py",
                  ROOT / "shm_gp" / "trees.py",
                  ROOT / "shm_gp" / "ridge.py", ROOT / "shm_gp" / "semantic.py"):
         digest.update(path.read_bytes())
     versions = {"python": platform.python_version(), "numpy": np.__version__,
                 "pandas": pd.__version__, "sklearn": sklearn.__version__,
+                "scipy": scipy.__version__, "deap": deap.__version__,
                 "pyyaml": yaml.__version__, "threadpoolctl": threadpoolctl.__version__,
                 "platform": platform.platform(),
                 "blas": [{key: item.get(key) for key in ("internal_api", "version", "architecture")}
@@ -122,8 +131,7 @@ def run(x, y, dataset, seed, population_size, generations, elites, tree_config,
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     checkpoint_path = output / "checkpoint.json"
-    train, test = train_test_split(np.arange(len(y)), test_size=0.2,
-                                   random_state=seed, shuffle=True)
+    train, test = split_indices(len(y), seed)
     split_hash = hashlib.sha256(
         np.asarray(train, dtype="<i8").tobytes() + np.asarray(test, dtype="<i8").tobytes()
     ).hexdigest()
@@ -145,12 +153,14 @@ def run(x, y, dataset, seed, population_size, generations, elites, tree_config,
         start_generation = checkpoint["next_generation"]
         elapsed_before = checkpoint["elapsed_seconds"]
         peak_before = checkpoint["peak_memory_bytes"]
+        method_state = checkpoint["method_state"]
     else:
         if (output / "summary.json").exists() or (output / "generation_curves.csv").exists():
             raise FileExistsError("Output exists without a checkpoint")
         population = initialize_population(rng, population_size, x.shape[1], tree_config)
         counters, curves, start_generation = SemanticCounters(), [], 0
         elapsed_before, peak_before = 0.0, 0
+        method_state = {"alpha": 0.0, "min_size": None, "max_size": None}
 
     for generation in range(start_generation, generations + 1):
         before_size = mean_tree_size(population)
@@ -163,20 +173,36 @@ def run(x, y, dataset, seed, population_size, generations, elites, tree_config,
             "mean_tree_size_after": mean_tree_size(population),
             "mean_trees_per_individual": float(np.mean([len(ind) for ind in population])),
             "best_train_loocv_mse": best.ridge.mean_loocv_mse,
+            "dsa_changed_trees": 0,
             **asdict(counters),
         })
         complete = generation == generations
         if not complete:
-            population = next_population(fitted, population_size, elites, rng, x.shape[1],
-                                         tree_config, mad_scope)
+            children = next_population(fitted, population_size, elites, rng, x.shape[1],
+                                       tree_config, mad_scope, method)
+            if method == "DSA":
+                scaled_x = StandardScaler().fit_transform(x[train])
+                children[elites:], changes = approximate_subtrees(
+                    children[elites:], scaled_x, rng, tree_config
+                )
+                curves[-1]["dsa_changed_trees"] = changes
+            if method == "alpha-MOGP":
+                child_models = evaluator.evaluate(children[elites:], counters)
+                chosen, method_state = alpha_environmental_selection(
+                    fitted, child_models, method_state, elite_count=elites
+                )
+                population = [model.individual for model in chosen]
+            else:
+                population = children
         elapsed = elapsed_before + time.perf_counter() - clock
         peak = max(peak_before, peak_memory_bytes())
         summary = None
         if complete:
-            predictions = best.predict(x[test])
+            predictions = np.clip(best.predict(x[test]), y[train].min(), y[train].max())
+            train_predictions = np.clip(best.predict(x[train]), y[train].min(), y[train].max())
             summary = {
-                "label": ("full_budget_timing_not_full_replication"
-                          if (population_size, generations, elites) == (1000, 100, 10)
+                "label": ("configured_comparison"
+                          if (population_size, generations, elites) == (200, 100, 2)
                           else "pilot_not_thesis_replication"),
                 "dataset": dataset, "method": method, "seed": seed,
                 "population_size": population_size, "generations": generations,
@@ -184,7 +210,7 @@ def run(x, y, dataset, seed, population_size, generations, elites, tree_config,
                 "training_samples": len(train), "test_samples": len(test),
                 "split_sha256": split_hash, "run_fingerprint": run_fingerprint,
                 "elapsed_seconds": elapsed, "peak_process_working_set_bytes": peak,
-                "train_r2": float(r2_score(y[train], best.predict(x[train]))),
+                "train_r2": float(r2_score(y[train], train_predictions)),
                 "test_r2": float(r2_score(y[test], predictions)),
                 "mean_tree_size": float(np.mean([size(tree) for tree in best.individual])),
                 "total_nodes": sum(size(tree) for tree in best.individual),
@@ -193,10 +219,12 @@ def run(x, y, dataset, seed, population_size, generations, elites, tree_config,
                 "test_predictions": predictions.tolist(), "counters": asdict(counters),
                 "cache_entries": cache_entries, "versions": versions, "config": config,
             }
+            summary["gap"] = summary["train_r2"] - summary["test_r2"]
         checkpoint = {
             "fingerprint": run_fingerprint, "complete": complete,
             "next_generation": generation + 1, "population": population,
             "rng_state": rng.bit_generator.state, "counters": asdict(counters),
+            "method_state": method_state,
             "curves": curves, "elapsed_seconds": elapsed, "peak_memory_bytes": peak,
             "summary": summary,
         }
@@ -228,7 +256,7 @@ def write_outputs(output, curves, summary):
 
 
 def main():
-    raise SystemExit("The experiment runner is not yet adapted to the new protocol.")
+    raise SystemExit("Use python -m shm_gp.runner instead of the benchmark module directly.")
 
 
 if __name__ == "__main__":

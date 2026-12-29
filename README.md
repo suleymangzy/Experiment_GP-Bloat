@@ -1,9 +1,8 @@
 # SHM-GP karşılaştırma deneyi
 
-Bu depo, az eğitim örnekli koşullarda SHM-GP ile bloat kontrol yöntemlerini
-karşılaştırmak için hazırlanıyor. Yeni deney protokolü ve yöntemlerin tamamı
-henüz uygulanmadı; mevcut kod önceki çoğaltma çalışmasından taşınmıştır.
-Mevcut koşu araçları yeni deneyin sonuçlarını üretmek için kullanılmamalıdır.
+Bu depo, az eğitim örnekli koşullarda SHM-GP ile yedi bloat kontrol yöntemini
+karşılaştırır. RidgeCV ayrı bir referanstır. Deney ve keşifsel analiz planı
+`docs\PROTOCOL.md`, uygulama seçimleri `docs\DEVIATIONS.md` içindedir.
 
 ## Kurulum ve test
 
@@ -15,13 +14,35 @@ py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
 ```
 
-`configs\experiment.yaml` planlanan sekiz kümeli karşılaştırmayı tanımlar.
-Veri hazırlama, yöntemler ve koşu aracı henüz yeni protokole uyarlanmamıştır;
-deney komutları uygulama tamamlandığında belgelenecektir.
+Pilotla sekiz veri kümesi ve beş tohumun eşitliğini sınamak için pilot deposunu
+ayrı bir dizine alıp aşağıdaki sabit commit'e geçin:
+
+```powershell
+git clone https://github.com/suleymangzy/vjm-gp-pilot.git "$env:TEMP\vjm-pilot-reference"
+git -C "$env:TEMP\vjm-pilot-reference" checkout --detach a61f9f6761acc51781b513010abe5a512cd19b76
+$env:VJM_PILOT_REFERENCE = "$env:TEMP\vjm-pilot-reference"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_data.py"
+```
+
+Bu değişken olmadan pilotla karşılaştırma testi atlanır; diğer testler çalışır.
+Karşılaştırma testi veri kümelerini ağdan indirir.
+
+## Deneyi çalıştırma
+
+Analiz planı commit edildikten ve süre ölçümü onaylandıktan sonra:
+
+```powershell
+.\.venv\Scripts\python.exe -m shm_gp.runner --workers 1
+.\.venv\Scripts\python.exe -m shm_gp.analysis
+```
+
+Koşucu eksik koşuları checkpoint'ten sürdürür; hata günlüklerini korur.
+`--workers` süreç sayısı süre ve bellek ön ölçümüne göre seçilmelidir.
+Analiz eksik koşularda durur. Ham veriler ve sonuçlar Git'e eklenmez.
 
 ## Dizinler
 
-- `shm_gp\`: taşınan GP ve koşu altyapısı.
+- `shm_gp\`: veri, GP, koşu ve analiz kodu.
 - `tests\`: birim ve entegrasyon testleri.
 - `configs\`: mevcut yapılandırma.
 - `results\`: oluşturulacak ham sonuçlar, tablolar, şekiller ve günlükler.

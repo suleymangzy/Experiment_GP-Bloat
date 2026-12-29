@@ -17,12 +17,15 @@ def parallel_worker_count(memory):
 
 
 def command(job, data_dir):
-    return [
-        sys.executable, "-m", "shm_gp.benchmark",
+    result = [
+        sys.executable, "-m", "shm_gp.runner", "--worker",
         "--dataset", job["dataset"], "--method", job["method"],
         "--seed", str(job["seed"]), "--output", str(job["output"]),
         "--data-dir", str(data_dir),
     ]
+    if "config" in job:
+        result.extend(("--config", str(job["config"])))
+    return result
 
 
 def process_tree_rss(pid):

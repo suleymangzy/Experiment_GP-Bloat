@@ -6,11 +6,12 @@ from pathlib import Path
 from unittest.mock import call, patch
 
 import numpy as np
-from sklearn.model_selection import train_test_split
 from threadpoolctl import threadpool_limits
 
 from shm_gp.benchmark import ROOT, atomic_write, fingerprint, peak_memory_bytes, run, tuples
-from shm_gp.engine import PopulationEvaluator
+from shm_gp.data import split_indices
+from shm_gp.engine import METHODS, PopulationEvaluator
+from shm_gp.methods import alpha_environmental_selection, approximate_subtrees
 from shm_gp.pilot import run_pilot
 from shm_gp.ridge import load_ridge_config, select_best_individual
 from shm_gp.semantic import (LexicaseSelector, SemanticCounters, epsilon_lexicase,
@@ -114,9 +115,9 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(list(baseline_best[-1].ridge.loocv_squared_errors),
                          summary["best_loocv_squared_errors"])
         self.assertEqual(baseline_best[-1].individual, tuples(summary["best_individual"]))
-        _, test = train_test_split(np.arange(len(self.y)), test_size=0.2, random_state=4,
-                                   shuffle=True)
-        np.testing.assert_array_equal(baseline_best[-1].predict(self.x[test]),
+        train, test = split_indices(len(self.y), 4)
+        np.testing.assert_array_equal(np.clip(baseline_best[-1].predict(self.x[test]),
+                                              self.y[train].min(), self.y[train].max()),
                                       summary["test_predictions"])
         for field in ("best_individual", "best_loocv_squared_errors", "test_predictions",
                       "train_r2", "test_r2", "counters"):
@@ -155,7 +156,7 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_checkpoint_resume_and_fingerprint(self):
         with threadpool_limits(limits=1):
-            for method in ("SHM-GP", "DepthLimit"):
+            for method in METHODS:
                 uninterrupted = self.execute(method + "_whole", method, cache=32)
                 self.assertIsNone(self.execute(method + "_resumed", method, cache=32, stop=0))
                 with self.assertRaisesRegex(ValueError, "Checkpoint"):
@@ -180,6 +181,37 @@ class BenchmarkTests(unittest.TestCase):
                 again = self.execute(method + "_resumed", method, cache=32)
                 self.assertEqual(resumed, again)
         self.assertGreater(peak_memory_bytes(), 0)
+
+    def test_test_rows_cannot_change_training_or_evolution(self):
+        x_changed, y_changed = self.x.copy(), self.y.copy()
+        _, test = split_indices(len(self.y), 4)
+        x_changed[test] += 7
+        y_changed[test] += 5
+        with threadpool_limits(limits=1):
+            for method in METHODS:
+                with self.subTest(method=method):
+                    original = self.execute("leak-original-" + method, method, cache=32)
+                    changed = run(
+                        x_changed, y_changed, "synthetic", 4, 8, 3, 2, self.tree,
+                        self.ridge, self.semantic, self.mad_scope, method, 32,
+                        Path(self.temp.name) / ("leak-modified-" + method),
+                        "changed-input", {}, {}, progress=False,
+                    )
+                    self.assertEqual(original[0], changed[0])
+                    self.assertEqual(original[1]["best_individual"], changed[1]["best_individual"])
+                    self.assertEqual(original[1]["train_r2"], changed[1]["train_r2"])
+
+    def test_dsa_is_invoked_during_evolution(self):
+        with patch("shm_gp.benchmark.approximate_subtrees",
+                   wraps=approximate_subtrees) as approximation, threadpool_limits(limits=1):
+            self.execute("dsa-active", "DSA", cache=32)
+        self.assertEqual(approximation.call_count, 3)
+
+    def test_alpha_environmental_selection_is_invoked(self):
+        with patch("shm_gp.benchmark.alpha_environmental_selection",
+                   wraps=alpha_environmental_selection) as selection, threadpool_limits(limits=1):
+            self.execute("alpha-active", "alpha-MOGP", cache=32)
+        self.assertEqual(selection.call_count, 3)
 
 
 if __name__ == "__main__":

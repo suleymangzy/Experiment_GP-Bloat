@@ -30,8 +30,8 @@ class ProtocolConfigTests(unittest.TestCase):
                          (200, 100, 2))
         self.assertEqual(config["offspring_rounds_per_pair"], 10)
 
-    def test_legacy_runner_refuses_new_experiment(self):
-        with self.assertRaisesRegex(SystemExit, "not yet adapted"):
+    def test_direct_benchmark_entry_point_is_disabled(self):
+        with self.assertRaisesRegex(SystemExit, "shm_gp.runner"):
             main()
 
 
