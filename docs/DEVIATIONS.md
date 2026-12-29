@@ -57,6 +57,14 @@
   özelliklerin ölçekleyicisi de aynı eğitim kümesinde fit edilir; Ridge LOOCV
   hesaplanırken bu ölçekleyiciler yeniden fit edilmez. Model süresi veri
   indirme ve yüklemeyi dışlar; tepe bellek koşu başına sürecin tepe değeridir.
+- **İşletim ve analiz:** Aynı eğitim bölmesindeki deterministik GP
+  değerlendirmeleri için 2048 girdilik LRU önbelleği kullanılır. Dört kümelik
+  iki grup pilot etiketleridir ve yalnız betimlenir. Test R² ve ortalama ağaç
+  boyutu ayrı keşifsel test aileleridir; her ailede SHM-GP'ye karşı yedi
+  Wilcoxon p değerine Holm düzeltmesi uygulanır, aileler arası düzeltme
+  yapılmaz. Sıfır farklar ve tümü bağlı Friedman durumu `PROTOCOL.md` içinde
+  önceden belirtilmiştir. Bunlar tezin doğruladığı seçimler değil, bu deneyin
+  önceden kaydedilmiş analiz tercihleridir.
 
 ## PDF sayfa numaraları
 
