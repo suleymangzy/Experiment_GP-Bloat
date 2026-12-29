@@ -19,20 +19,23 @@ Checkpoint'ler korunur; başarısız koşular silinmez ve raporlanır.
 
 İlk ve son katmandaki seçilmiş en küçük örnek sayılı kümenin her birinde,
 iki yöntem ve tohum 0 ile dört tam bütçeli koşu önce seri yürütülür. Aynı
-dört koşu ayrı dizinlerde dört süreçle tekrarlanır: toplam sekiz yürütme.
+dört koşu ayrı dizinlerde paralel tekrarlanır: toplam sekiz yürütme.
 Böylece hızlanma, aynı dört iş yükünün seri ve paralel duvar sürelerinin
 oranıdır; çıktıların eşitliği de kontrol edilir. Seri koşular 400 koşuya
 dahildir; paralel tekrarlar yalnız hız ölçümüdür. Her iki grupta süreç
 ağacının eşzamanlı toplam working-set belleği düzenli örneklenir.
 
-Dört süreç yalnız ön ölçümde hızlanma en az 1,20 ise, eşzamanlı toplam süreç
+Paralel bölüm başlarken kullanılabilir bellek %20'nin altındaysa kullanıcı
+talebiyle dört iş iki süreçte, aksi halde dört süreçte yürütülür. Ölçülen
+süreç sayısı yalnız ön ölçümde hızlanma en az 1,20 ise, eşzamanlı toplam süreç
 belleği fiziksel belleğin %50'sini aşmadıysa, ölçüm sırasında kullanılabilir
 sistem belleği %20'nin altına düşmediyse ve dört koşu hatasız/eşitse seçilir;
 aksi halde bir süreç kullanılır. Eksik/başarısız ön ölçüm hızlanma olarak
 sunulmaz ve ana koşu başlatılmaz. Yaklaşık toplam duvar süresi 400 koşu için
 ön ölçümdeki seri iş başına ortalama süre ve seçilen süreç sayısındaki
 ölçülmüş hızlanmadan hesaplanır; veri boyutu ve tohum farkları nedeniyle kaba
-bir tahmindir.
+bir tahmindir. Yeni ön ölçüm önceki başarısız denemeden ayrı bir dizinde
+baştan yapılır. Ana deney ancak kullanıcının sonraki onayından sonra başlar.
 
 ## İstatistik ve çıktılar
 
