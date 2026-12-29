@@ -86,3 +86,20 @@ Varsayılan bütçe 1000 birey, 100 yavru üretim turu ve 10 elittir; başlangı
 birlikte 101 popülasyon değerlendirilir. `summary.json` ve
 `generation_curves.csv` koşu bitince yazılır. 100 turdan az bütçeler yalnız
 pilot olarak kullanılmalıdır ve tez deneyi değildir.
+
+## Küçültülmüş tekrar
+
+Seçim ve önceden kaydedilmiş analiz planı
+`results_thesis\reduced_replication` içindedir. Önce belirtilen PMLB dosyaları
+aynı dizindeki `datasets_cache` altına alınır. Tam bütçeli sekiz yürütmeyle
+seri/paralel hız ve süreç belleği ölçülür:
+
+```powershell
+.\.venv\Scripts\python.exe -m shm_repro.speed_probe
+.\.venv\Scripts\python.exe -m shm_repro.reduced_experiment
+```
+
+İkinci komut yalnız tamamlanmış ve eşitliği doğrulanmış ön ölçümden sonra
+çalışır. Seçilen süreç sayısı ve süre tahmini ön ölçüm dosyasındadır.
+Her koşu kendi checkpoint'inden devam eder; farklı kod, yapılandırma veya veri
+reddedilir. Başarısızlık günlükleri ve checkpoint'ler silinmez.
