@@ -1,7 +1,40 @@
 datasets:
-  # null selects the summary metadata bundled with the pinned PMLB package.
-  # An alternative TSV path is resolved relative to the repository root.
-  metadata_path: null
+  linear_reference_competitive:
+    - 547_no2
+    - 294_satellite_image
+    - 1028_SWD
+    - 574_house_16H
+  nonlinear:
+    - 197_cpu_act
+    - nikuradse_2
+    - 201_pol
+    - first_principles_supernovae_zr
+
+methods: [SHM-GP, DepthLimit, DTS, Tarpeian, PAP, alpha-MOGP, TS-S, DSA]
+reference: RidgeCV
+seeds: [0, 1, 2, 3, 4]
+population_size: 200
+generations: 100
+elites: 2
+offspring_rounds_per_pair: 10
+selection: automatic_epsilon_lexicase
+gsg: false
+functions: [Add, Sub, Mul, AQ, Sin, Cos, SqrtAbs, Max, Min, Negative]
+ridge_cv: LOOCV
+
+method_parameters:
+  DTS:
+    tournament_size: 7
+    parsimony: 1.4
+  Tarpeian:
+    rate: 0.3
+  PAP:
+    rate: 0.5
+  alpha-MOGP:
+    initial_alpha: 0
+    step: 90
+  TS-S:
+    tournament_size: 7
 
 representation:
   trees_per_individual: 10

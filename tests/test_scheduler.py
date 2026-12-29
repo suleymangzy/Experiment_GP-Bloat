@@ -5,22 +5,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pandas as pd
-
-from shm_repro.scheduler import run_batch
-from shm_repro.speed_probe import parallel_worker_count, selected_workloads
+from shm_gp.scheduler import parallel_worker_count, run_batch
 
 
 class SchedulerTests(unittest.TestCase):
-    def test_stratified_extreme_workloads(self):
-        frame = pd.DataFrame([
-            (s, f"d{s}{i}", s * 100 + i, 3) for s in range(1, 5) for i in range(5)
-        ], columns=["stratum", "dataset", "n_instances", "n_features"])
-        self.assertEqual(selected_workloads(frame), [
-            ("d10", "SHM-GP"), ("d10", "DepthLimit"),
-            ("d40", "SHM-GP"), ("d40", "DepthLimit"),
-        ])
-
     def test_records_success_and_failure_with_logs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -50,7 +38,7 @@ class SchedulerTests(unittest.TestCase):
 
     def test_low_memory_prevents_process_launch(self):
         job = {"dataset": "a", "method": "SHM-GP", "seed": 0, "output": Path("same")}
-        with patch("shm_repro.scheduler.psutil.virtual_memory",
+        with patch("shm_gp.scheduler.psutil.virtual_memory",
                    return_value=SimpleNamespace(total=1000, available=50)):
             with self.assertRaisesRegex(RuntimeError, "memory"):
                 run_batch([job], 1, Path("."), min_available_bytes=200)

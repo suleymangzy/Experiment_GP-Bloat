@@ -7,7 +7,7 @@ import numpy as np
 import yaml
 from sklearn.preprocessing import StandardScaler
 
-from shm_repro.trees import evaluate
+from shm_gp.trees import evaluate
 
 
 @dataclass(frozen=True)

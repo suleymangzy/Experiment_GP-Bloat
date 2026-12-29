@@ -12,9 +12,13 @@ from pathlib import Path
 import psutil
 
 
+def parallel_worker_count(memory):
+    return 2 if memory.available < 0.2 * memory.total else 4
+
+
 def command(job, data_dir):
     return [
-        sys.executable, "-m", "shm_repro.benchmark",
+        sys.executable, "-m", "shm_gp.benchmark",
         "--dataset", job["dataset"], "--method", job["method"],
         "--seed", str(job["seed"]), "--output", str(job["output"]),
         "--data-dir", str(data_dir),

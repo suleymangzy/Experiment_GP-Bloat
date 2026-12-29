@@ -6,9 +6,9 @@ import pickle
 
 import numpy as np
 
-from shm_repro.ridge import fit_individual
-from shm_repro.semantic import LexicaseSelector, SemanticCounters, prepare_for_selection
-from shm_repro.trees import size, vary_pair
+from shm_gp.ridge import fit_individual
+from shm_gp.semantic import LexicaseSelector, SemanticCounters, prepare_for_selection
+from shm_gp.trees import size, vary_pair
 
 METHODS = ("SHM-GP", "DepthLimit")
 

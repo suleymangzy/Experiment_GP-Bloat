@@ -3,8 +3,14 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 *.tmp
-results/smoke/
-/thesis_access (1).pdf
+*.[pP][dD][fF]
 /thesis_ch3.txt
-/docs/thesis.pdf
 /docs/thesis.txt
+results/raw/*
+!results/raw/.gitkeep
+results/tables/*
+!results/tables/.gitkeep
+results/figures/*
+!results/figures/.gitkeep
+results/logs/*
+!results/logs/.gitkeep

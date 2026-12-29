@@ -7,8 +7,8 @@ import pickle
 import numpy as np
 import yaml
 
-from shm_repro.ridge import fit_individual
-from shm_repro.trees import ARITY, evaluate, paths, replace, size, subtree
+from shm_gp.ridge import fit_individual
+from shm_gp.trees import ARITY, evaluate, paths, replace, size, subtree
 
 
 @dataclass(frozen=True)

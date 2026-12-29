@@ -1,8 +1,12 @@
 # Tezden sapmalar ve belirsizlikler
 
+> Aşağıdaki tarihsel kayıtlar önceki çoğaltma çalışmasına aittir; 98 kümelik
+> katalog ve bu kayıtların eski yapılandırma yolu artık kullanılmamaktadır.
+> Yeni sekiz kümeli karşılaştırmanın uygulanması ve sapma incelemesi tamamlanmadı.
+
 ## PDF sayfa numaraları
 
-- **Tez:** Kullanılan `thesis_access (1).pdf` dosyasında Bölüm 3, 1'den
+- **Tez:** Kullanılan `docs/thesis.pdf` dosyasında Bölüm 3, 1'den
   başlayan PDF sayfa sırasıyla 93–128 (basılı 65–100) arasındadır.
   Bölüm 4, PDF sayfa 129'da (basılı 101) başlar; PDF sayfa 130 basılı 102'dir.
 
@@ -18,7 +22,7 @@
   `n_instances < 2000` olarak uygulanır. Katalog 122 regresyon kümesi içerir;
   filtre 98 küme verir. Sayıların eşitliği, seçilen küme adlarının tezdeki
   listeyle aynı olduğunu kanıtlamaz.
-- **Yapılandırma:** `config.yaml` içindeki `datasets.metadata_path` varsayılan
+- **Eski yapılandırma:** Önceki `config.yaml` içindeki `datasets.metadata_path` varsayılan
   olarak `null` olup paket metaverisini seçer. Aynı alan alternatif bir TSV
   yolu gösterebilir; bu durumda seçilen dosya aynı regresyon adları ve sütun
   doğrulamalarına tabi tutulur. PMLB sürümü ve 98 küme denetimi değişmez.
@@ -189,7 +193,7 @@ SR-Forest makalesidir.
   `lexicase.mad_scope: candidates`, güncel EvolutionaryForest'ın kalan
   adaylardan MAD hesaplama davranışını seçer. Her durumda sonlu negatif
   olmayan hata vektörleri gerekir.
-- **Pilot:** `shm_repro.pilot` yalnızca küçük entegrasyon denemesi içindir;
+- **Pilot:** `shm_gp.pilot` yalnızca küçük entegrasyon denemesi içindir;
   GSG, diğer yöntemler, checkpoint ve tam tez bütçesi henüz yoktur. 80:20
   bölünmüş test verisi yalnızca son model seçildikten sonra kullanılır.
 

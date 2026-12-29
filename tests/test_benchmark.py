@@ -9,20 +9,19 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from threadpoolctl import threadpool_limits
 
-from shm_repro.benchmark import atomic_write, peak_memory_bytes, run, tuples
-from shm_repro.datasets import ROOT
-from shm_repro.engine import PopulationEvaluator
-from shm_repro.pilot import run_pilot
-from shm_repro.ridge import load_ridge_config, select_best_individual
-from shm_repro.semantic import (LexicaseSelector, SemanticCounters, epsilon_lexicase,
+from shm_gp.benchmark import ROOT, atomic_write, fingerprint, peak_memory_bytes, run, tuples
+from shm_gp.engine import PopulationEvaluator
+from shm_gp.pilot import run_pilot
+from shm_gp.ridge import load_ridge_config, select_best_individual
+from shm_gp.semantic import (LexicaseSelector, SemanticCounters, epsilon_lexicase,
                                 load_mad_scope, load_semantic_config, semantic_hoist,
                                 simplify_tree)
-from shm_repro.trees import load_tree_config
+from shm_gp.trees import load_tree_config
 
 
 class BenchmarkTests(unittest.TestCase):
     def setUp(self):
-        config_path = ROOT / "config.yaml"
+        config_path = ROOT / "configs" / "experiment.yaml"
         self.tree = load_tree_config(config_path)
         self.ridge = load_ridge_config(config_path)
         self.semantic = load_semantic_config(config_path)
@@ -50,9 +49,9 @@ class BenchmarkTests(unittest.TestCase):
                 raise PermissionError("locked")
             return real_replace(source, target)
 
-        with patch("shm_repro.benchmark.os.replace", side_effect=replace) as replace_mock, \
-             patch("shm_repro.benchmark.time.sleep") as sleep, \
-             self.assertLogs("shm_repro.benchmark", level="WARNING") as logs:
+        with patch("shm_gp.benchmark.os.replace", side_effect=replace) as replace_mock, \
+             patch("shm_gp.benchmark.time.sleep") as sleep, \
+             self.assertLogs("shm_gp.benchmark", level="WARNING") as logs:
             atomic_write(destination, "updated")
         self.assertEqual(destination.read_text(encoding="utf-8"), "updated")
         self.assertEqual(replace_mock.call_count, 3)
@@ -63,9 +62,9 @@ class BenchmarkTests(unittest.TestCase):
     def test_atomic_write_preserves_old_and_temporary_files_on_exhaustion(self):
         destination = Path(self.temp.name) / "checkpoint.json"
         destination.write_text("original", encoding="utf-8")
-        with patch("shm_repro.benchmark.os.replace", side_effect=PermissionError("locked")) as replace, \
-             patch("shm_repro.benchmark.time.sleep") as sleep, \
-             self.assertLogs("shm_repro.benchmark", level="WARNING") as logs:
+        with patch("shm_gp.benchmark.os.replace", side_effect=PermissionError("locked")) as replace, \
+             patch("shm_gp.benchmark.time.sleep") as sleep, \
+             self.assertLogs("shm_gp.benchmark", level="WARNING") as logs:
             with self.assertRaises(PermissionError):
                 atomic_write(destination, "new checkpoint")
         self.assertEqual(replace.call_count, 5)
@@ -76,6 +75,17 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(len(temporary), 1)
         self.assertEqual(temporary[0].read_text(encoding="utf-8"), "new checkpoint")
 
+    def test_fingerprint_tracks_configuration_and_data(self):
+        config = Path(self.temp.name) / "config.yaml"
+        data = Path(self.temp.name) / "data.tsv"
+        config.write_text("config", encoding="utf-8")
+        data.write_text("data", encoding="utf-8")
+        initial, versions = fingerprint(config, data, {"seed": 0})
+        self.assertIn("pandas", versions)
+        data.write_text("different", encoding="utf-8")
+        changed, _ = fingerprint(config, data, {"seed": 0})
+        self.assertNotEqual(initial, changed)
+
     def test_cached_matches_original_pilot_and_uncached(self):
         baseline_best = []
 
@@ -85,11 +95,11 @@ class BenchmarkTests(unittest.TestCase):
             return best
 
         with threadpool_limits(limits=1):
-            with patch("shm_repro.semantic.semantic_hoist",
+            with patch("shm_gp.semantic.semantic_hoist",
                        side_effect=lambda *a, **k: semantic_hoist(*a, **k, use_cache=False)), \
-                 patch("shm_repro.semantic.simplify_tree",
+                 patch("shm_gp.semantic.simplify_tree",
                        side_effect=lambda *a, **k: simplify_tree(*a, **k, use_cache=False)), \
-                 patch("shm_repro.pilot.select_best_individual", side_effect=capture_best):
+                 patch("shm_gp.pilot.select_best_individual", side_effect=capture_best):
                 expected_curves, expected = run_pilot(
                     self.x, self.y, 4, 8, 3, 2, self.tree, self.ridge, self.semantic, self.mad_scope
                 )
@@ -127,7 +137,7 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(a.individual, b.individual)
             np.testing.assert_array_equal(a.ridge.loocv_squared_errors, b.ridge.loocv_squared_errors)
         depth_counter = SemanticCounters()
-        with patch("shm_repro.engine.prepare_for_selection", side_effect=AssertionError):
+        with patch("shm_gp.engine.prepare_for_selection", side_effect=AssertionError):
             models = PopulationEvaluator(self.x, self.y, self.ridge, self.tree, self.semantic,
                                          "DepthLimit", 4).evaluate([individual], depth_counter)
         self.assertEqual(models[0].individual, individual)
@@ -159,9 +169,9 @@ class BenchmarkTests(unittest.TestCase):
                         raise PermissionError("locked")
                     return real_replace(source, target)
 
-                with patch("shm_repro.benchmark.os.replace", side_effect=replace), \
-                     patch("shm_repro.benchmark.time.sleep"), \
-                     self.assertLogs("shm_repro.benchmark", level="WARNING"):
+                with patch("shm_gp.benchmark.os.replace", side_effect=replace), \
+                     patch("shm_gp.benchmark.time.sleep"), \
+                     self.assertLogs("shm_gp.benchmark", level="WARNING"):
                     resumed = self.execute(method + "_resumed", method, cache=32)
                 self.assertEqual(uninterrupted[0], resumed[0])
                 for field in ("best_individual", "best_loocv_squared_errors", "test_predictions",

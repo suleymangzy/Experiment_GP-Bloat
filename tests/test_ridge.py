@@ -4,11 +4,11 @@ from pathlib import Path
 import numpy as np
 from sklearn.linear_model import Ridge
 
-from shm_repro.ridge import (
+from shm_gp.ridge import (
     RidgeConfig, constructed_features, fit_individual, fit_ridge_loocv,
     load_ridge_config, select_best_individual,
 )
-from shm_repro.trees import load_tree_config
+from shm_gp.trees import load_tree_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,8 +21,8 @@ class RidgeTests(unittest.TestCase):
         self.y = 3 * self.x[:, 0] - 2 * self.x[:, 1] + rng.normal(size=24) * 0.3
         self.individual = (("x", 0), ("x", 1), ("x", 2),
                            ("mul", ("x", 0), ("x", 1)))
-        self.ridge_config = load_ridge_config(ROOT / "config.yaml")
-        self.tree_config = load_tree_config(ROOT / "config.yaml")
+        self.ridge_config = load_ridge_config(ROOT / "configs" / "experiment.yaml")
+        self.tree_config = load_tree_config(ROOT / "configs" / "experiment.yaml")
 
     def test_closed_form_loocv_matches_brute_force_for_each_alpha(self):
         rng = np.random.default_rng(91)

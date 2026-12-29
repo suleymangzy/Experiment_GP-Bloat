@@ -1,6 +1,5 @@
 """Checkpointed full-budget SHM-GP and DepthLimit timing runs."""
 
-import argparse
 import csv
 import ctypes
 import hashlib
@@ -22,16 +21,14 @@ import threadpoolctl
 import yaml
 from sklearn.metrics import r2_score
 from sklearn.model_selection import train_test_split
-from threadpoolctl import threadpool_limits
-
-from shm_repro.datasets import ROOT, load_catalog, load_config
-from shm_repro.engine import METHODS, PopulationEvaluator, mean_tree_size, next_population
-from shm_repro.ridge import load_ridge_config, select_best_individual
-from shm_repro.semantic import SemanticCounters, load_mad_scope, load_semantic_config
-from shm_repro.trees import initialize_population, load_tree_config, size
+from shm_gp.engine import METHODS, PopulationEvaluator, mean_tree_size, next_population
+from shm_gp.ridge import select_best_individual
+from shm_gp.semantic import SemanticCounters
+from shm_gp.trees import initialize_population, size
 
 
 LOGGER = logging.getLogger(__name__)
+ROOT = Path(__file__).resolve().parents[1]
 REPLACE_ATTEMPTS = 5
 INITIAL_RETRY_DELAY = 0.5
 
@@ -92,9 +89,9 @@ def atomic_write(path, text):
 
 def fingerprint(config_path, data_path, parameters):
     digest = hashlib.sha256()
-    for path in (config_path, data_path, Path(__file__), ROOT / "shm_repro" / "engine.py",
-                 ROOT / "shm_repro" / "datasets.py", ROOT / "shm_repro" / "trees.py",
-                 ROOT / "shm_repro" / "ridge.py", ROOT / "shm_repro" / "semantic.py"):
+    for path in (config_path, data_path, Path(__file__), ROOT / "shm_gp" / "engine.py",
+                 ROOT / "shm_gp" / "trees.py",
+                 ROOT / "shm_gp" / "ridge.py", ROOT / "shm_gp" / "semantic.py"):
         digest.update(path.read_bytes())
     versions = {"python": platform.python_version(), "numpy": np.__version__,
                 "pandas": pd.__version__, "sklearn": sklearn.__version__,
@@ -231,40 +228,7 @@ def write_outputs(output, curves, summary):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", required=True)
-    parser.add_argument("--method", choices=METHODS, required=True)
-    parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--population", type=int, default=1000)
-    parser.add_argument("--generations", type=int, default=100)
-    parser.add_argument("--elites", type=int, default=10)
-    parser.add_argument("--cache-entries", type=int, default=2048)
-    parser.add_argument("--config", type=Path, default=ROOT / "config.yaml")
-    parser.add_argument("--data-dir", type=Path, default=ROOT / "results_thesis" / "datasets_cache")
-    parser.add_argument("--output", type=Path)
-    args = parser.parse_args()
-    selected = load_catalog(load_config(args.config))
-    dataset = selected[selected["dataset"] == args.dataset]
-    if len(dataset) != 1:
-        raise ValueError(f"Dataset not in selected PMLB catalog: {args.dataset}")
-    path = args.data_dir / args.dataset / f"{args.dataset}.tsv.gz"
-    frame = pd.read_csv(path, sep="\t", compression="gzip")
-    if ("target" not in frame or len(frame) != int(dataset["n_instances"].iloc[0])
-            or frame.shape[1] - 1 != int(dataset["n_features"].iloc[0])):
-        raise ValueError("Cached dataset does not match PMLB metadata")
-    x = frame.drop(columns="target").to_numpy(dtype=float)
-    y = frame["target"].to_numpy(dtype=float)
-    config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
-    parameters = {"dataset": args.dataset, "method": args.method, "seed": args.seed,
-                  "population": args.population, "generations": args.generations,
-                  "elites": args.elites, "cache_entries": args.cache_entries, "blas_threads": 1}
-    run_fingerprint, versions = fingerprint(args.config, path, parameters)
-    output = args.output or ROOT / "results_thesis" / "timing" / args.dataset / args.method
-    with threadpool_limits(limits=1):
-        run(x, y, args.dataset, args.seed, args.population, args.generations, args.elites,
-            load_tree_config(args.config), load_ridge_config(args.config),
-            load_semantic_config(args.config), load_mad_scope(args.config), args.method,
-            args.cache_entries, output, run_fingerprint, config, versions)
+    raise SystemExit("The experiment runner is not yet adapted to the new protocol.")
 
 
 if __name__ == "__main__":
