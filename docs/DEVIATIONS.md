@@ -2,7 +2,8 @@
 
 > Aşağıdaki tarihsel kayıtlar önceki çoğaltma çalışmasına aittir; 98 kümelik
 > katalog ve bu kayıtların eski yapılandırma yolu artık kullanılmamaktadır.
-> Yeni sekiz kümeli karşılaştırmanın uygulanması ve sapma incelemesi tamamlanmadı.
+> Yeni sekiz kümeli karşılaştırmanın uygulaması ve sapma incelemesi tamamlandı;
+> ana deney ve sonuçların değerlendirilmesi henüz tamamlanmadı.
 
 ## Sekiz kümeli karşılaştırma: uygulama notları
 
