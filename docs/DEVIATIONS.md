@@ -116,3 +116,36 @@ SR-Forest makalesidir.
   mutasyon aralığı ve `crossover_include_root` yapılandırılabilir. İşlev
   değerlendirmesinde taşma ve geçersiz sonuçlar
   sessizce kırpılmak yerine hata verir; bu da tezde belirtilmeyen bir seçimdir.
+
+## Ridge ve değerlendirme — Aşama 3
+
+- **α kümesi:** Tez 3.2.1, Ridge ve LOOCV belirtir ancak α değerlerini
+  belirtmez. Aynı EvolutionaryForest sürümünde
+  [`GP_SHM.py:18-19`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/experiment/methods/GP_SHM.py#L18-L19)
+  `RidgeCV` seçer ve özel `ridge_alphas` vermez;
+  [`forest.py:2173-2200`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/forest.py#L2173-L2200)
+  bu durumda `[0.1, 1, 10]` kullanır. Bu değerler `ridge.alphas` içinde
+  değiştirilebilir. Güncel sürümün tez deneyinde kullanıldığı kanıtlanmadı.
+- **Ölçekleme:** Ham girdiler, hedef ve varsayılan olarak oluşturulmuş
+  özellikler yalnızca dış eğitim kümesinde fit edilen ayrı `StandardScaler`
+  nesneleriyle ölçeklenir; test verisi fit işlemlerine girmez. Tez 3.3.2
+  standardizasyonun bölmeyle ilişkisini açıkça belirtmez. Oluşturulmuş
+  özelliklerin ölçeklenmesi `ridge.standardize_constructed_features` ile
+  değiştirilebilir; tahminler hedefin özgün ölçeğine döndürülür.
+  Kaynakta [`forest.py:2360-2375`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/forest.py#L2360-L2375)
+  oluşturulmuş öznitelikler Ridge'den önce `SafetyScaler` ile işlenir;
+  [`SafetyScaler.py:8-46`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/model/SafetyScaler.py#L8-L46)
+  bunun `StandardScaler` türevi olduğunu, çok küçük ölçekler ve sonlu
+  olmayan değerler için farklı koruma kullandığını gösterir. Burada geçersiz
+  ağaç çıktısı sessizce düzeltilmez; açık hata verilir.
+- **LOOCV yorumu:** Kapalı form, dış eğitim kümesinde bir kez fit edilmiş
+  ölçekleyicileri sabit tutarak Ridge katsayılarını her örnek için dışarıda
+  bırakır. Bu nedenle dış test sızıntısı yoktur; fakat iç LOOCV'de dışarıda
+  bırakılan eğitim satırı ölçekleyicilerin fit işlemine katılır. Ölçekleyicileri
+  her iç katmanda yeniden fit eden uçtan uca LOOCV ile aynı değildir. α,
+  aynı LOOCV vektörleri üzerinden seçilir; bu da iç içe α seçimi değildir.
+  Hata vektörü standartlaştırılmış hedef ölçeğindedir.
+- **Nihai model:** Tez 3.2.1 en düşük ortalama kare hatasını belirtir ancak
+  bunun hangi hata olduğu açık değildir. Önceki istem doğrultusunda en düşük
+  **ortalama LOOCV kare hatası** seçilir; eşitlikte ilk aday korunur. Bu bir
+  yorumdur ve model seçimi henüz evrim döngüsüne bağlanmamıştır.

@@ -45,7 +45,7 @@ def load_config(path):
     with path.open(encoding="utf-8") as file:
         config = yaml.safe_load(file)
     if not isinstance(config, dict) or "datasets" not in config or (
-        set(config) - {"datasets", "representation", "lexicase"}
+        set(config) - {"datasets", "representation", "lexicase", "ridge"}
     ):
         raise ValueError("Config must contain datasets and only known sections")
     datasets = config["datasets"]

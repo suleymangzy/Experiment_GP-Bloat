@@ -21,3 +21,7 @@ representation:
 
 lexicase:
   mad_scope: population
+
+ridge:
+  alphas: [0.1, 1.0, 10.0]
+  standardize_constructed_features: true

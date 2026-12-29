@@ -30,3 +30,16 @@ gerekçeleri `docs\DEVIATIONS.md` dosyasındadır.
 ```powershell
 .\.venv\Scripts\python.exe -m unittest shm_repro.test_datasets shm_repro.test_trees
 ```
+
+## Ridge ve LOOCV
+
+`shm_repro.ridge.fit_individual`, yalnızca dış eğitim verisini alarak girdi,
+hedef ve oluşturulmuş özellik ölçekleyicilerini fit eder. Ridge için α
+değerleri `config.yaml` içindedir; örnek başına LOOCV kare hataları
+standartlaştırılmış hedef ölçeğindedir. Tahminler özgün hedef ölçeğine
+döndürülür. Sabit ön işleme ile LOOCV arasındaki sınırlama için
+`docs\DEVIATIONS.md` dosyasına bakın.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest shm_repro.test_datasets shm_repro.test_trees shm_repro.test_ridge
+```
