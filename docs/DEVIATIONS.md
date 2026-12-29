@@ -5,8 +5,6 @@
 - **Tez:** Kullanılan `thesis_access (1).pdf` dosyasında Bölüm 3, 1'den
   başlayan PDF sayfa sırasıyla 93–128 (basılı 65–100) arasındadır.
   Bölüm 4, PDF sayfa 129'da (basılı 101) başlar; PDF sayfa 130 basılı 102'dir.
-- **İstemle fark:** Bölüm 3'ün PDF 93–129 ve Bölüm 4'ün PDF 130'da başladığı
-  belirtilmiştir; dosyanın gerçek sayfa sınırı esas alınmıştır.
 
 ## Veri kataloğu — Aşama 1
 
@@ -31,3 +29,90 @@
   doğrulanmadı. PMLB'nin uzak veri dosyaları paket sürümüyle sabitlenmiş
   değildir; deney öncesinde veri kaynağı ve içerik özetleri ayrıca
   sabitlenmeli ve dosya satır sayıları metaveriyle karşılaştırılmalıdır.
+
+## Kaynak kodu incelemesi
+
+İncelenen EvolutionaryForest sürümü:
+[`d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe`](https://github.com/hengzhe-zhang/EvolutionaryForest/tree/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe)
+(2026-06-10). Bu güncel sürümün tez deneyinde kullanılmış sürüm olduğu
+kanıtlanmadı. `docs` altında makale PDF'si bulunmadı; tezdeki [266], PDF 280,
+SR-Forest makalesidir.
+
+- **SHM:** [`experiment/methods/GP_SHM.py:7-27`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/experiment/methods/GP_SHM.py#L7-L27)
+  örneğinde `key_item="String"` seçilir.
+  [`semantic_hoist.py:135-162,220-232`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/semantic_hoist.py#L135-L162)
+  yapısal metni anahtar olarak kullanır; yeterli ağaç yoksa yeni ağaç üretir.
+  Son davranış, eksik ağaçla dönebilen tez Algoritma 1 ile çelişir. Hoist
+  sonrası yeniden değerlendirme bu kod yolunda açıkça yapılmadan seçime
+  geçilir ([`forest.py:4659-4685`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/forest.py#L4659-L4685));
+  bu durum tezdeki sıralama ile uyumlu olsa da değiştirilmiş bireyin eski
+  uygunluğunun kullanımına yol açabilir. Yeniden değerlendirme sonraki
+  aşamada, açık sapma olarak ele alınacaktır.
+- **Lexicase:** [`selection.py:224-265`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/selection.py#L224-L265)
+  MAD'ı her filtrede kalan adaylardan hesaplar ve eşitliği kabul eder. Tezin
+  3.1–3.2 denklemlerindeki popülasyon ifadesinin yorumlanması belirsizdir:
+  varsayılan yorumda MAD tüm popülasyondan, minimum ise kalan adaylardan
+  hesaplanacak ve eşitlik tutulacaktır. `lexicase.mad_scope` ile kaynak
+  davranışı olan `candidates` seçilebilecektir. Lexicase henüz uygulanmadı.
+- **GSG:** [`GP_SHM.py:16-18`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/experiment/methods/GP_SHM.py#L16-L18)
+  `EDA-Terminal-PM` kullanır. [`estimation_of_distribution.py:296-361,379-433,560-584`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/strategies/estimation_of_distribution.py#L296-L361)
+  seçilmiş iyi bireylerde terminal tekrarlarını ağaç katsayılarıyla
+  ağırlıklandırır; sayaçlar birden başlar ve normalize edilir. Elit seçimi ve
+  diğer seçenekler yapılandırmaya bağlıdır; bu güncel örneğin tez deneyinin
+  kesin GSG yapılandırması olduğu henüz doğrulanmamıştır.
+- **DTS:** [`forest.py:3036-3044`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/forest.py#L3036-L3044)
+  DEAP çift turnuvasını `fitness_first=True`, 7 ve 1.4 ile bağlar.
+- **Tarpeian:** [`tarpeian.py:18-28`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/tarpeian.py#L18-L28)
+  büyük bireylerin bir kısmını eler; tez kötü uygunluk verilmesini anlatır.
+- **PAP:** [`prune_and_plant.py:20-66`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/prune_and_plant.py#L20-L66)
+  kök dışı işlev düğümünü seçer, eski alt ağacı kopyaya taşır ve orijinalde
+  terminalle değiştirir. [`forest.py:5304-5312`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/forest.py#L5304-L5312)
+  olasılığı çağrı düzeyinde uygular; tezin yalnızca 0,5 verdiği ayrıntı
+  için özgün kaynak ayrıca incelenmelidir.
+- **α-MOGP:** [`alpha_dominance.py:16-60`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/alpha_dominance.py#L16-L60)
+  NSGA-II ve ön cephenin ortalama boyutuna dayalı α güncellemesi uygular.
+- **TS-S:** [`selection.py:1090-1110`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/selection.py#L1090-L1110)
+  hata vektörlerine Wilcoxon uygular; `p < 0.05` ise uygunluğu iyi olanı,
+  değilse küçüğü seçer. Aynı vektörde mevcut adayı korur. Tezin “semantik
+  farkı” ifadesinin hata vektörüne indirgenmesi ayrıca doğrulanmalıdır.
+- **DSA:** [`direct_semantic_approximation.py:19-49`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/bloat_control/direct_semantic_approximation.py#L19-L49)
+  ölçeklemeyi sabit çarpanla yapar. Ancak eşik olarak ortalama ağaç düğüm
+  sayısı yerine `len(p.gene)` kullanması tezdeki ağaç boyutuyla çelişir;
+  bu davranış kopyalanmayacaktır.
+- **Budama:** [`evaluation.py:919-922`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/evaluation.py#L919-L922)
+  eşdeğer düğümler için tam dizi eşitliği kullanır. Sabit düğüm toleransı
+  ve diğer yöntemlerin eksik ayrıntıları uygulanmadan önce ayrıca incelenecek.
+
+## Temsil ve varyasyon — Aşama 2
+
+- **Derinlik:** Tez kökün indeksini belirtmez. Kenar sayımı kullanıldı:
+  kök/yaprak 0, doğrudan çocuk 1. Bu, kaynak örneğinin DEAP ağaç yüksekliği
+  kullanımıyla uyumludur.
+- **Başlatma:** Tez minimum derinliği belirtmez. Güncel
+  [`GP_SHM.py:14-16`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/experiment/methods/GP_SHM.py#L14-L16)
+  `0-6` verdiğinden varsayılan minimum **0** seçildi; kaynak bulunmasaydı
+  istenen varsayılan 2 olacaktı. `initial_min_depth` değiştirilebilir.
+  Ramped half-and-half katmanları olabildiğince eşit dağıtılır; grow
+  düğümünde terminal olasılığı terminal sayısı / tüm sembol sayısıdır;
+  `grow_terminal_probability` ile değiştirilebilir.
+- **Karekök:** Tez negatif girdiyi açıklamaz. Kaynak
+  [`primitive_functions.py:240-241`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/primitive_functions.py#L240-L241)
+  uyarınca `sqrt(abs(x))` varsayılandır; `sqrt_mode` değiştirilebilir.
+- **Derinlik aşımı:** Tezde yok. Varsayılan olarak sınırı aşan yavrunun
+  tamamı karşılık gelen orijinal ebeveynle değiştirilir; `depth_limit_policy`
+  ile hata verme seçilebilir. Güncel kaynak
+  [`multigene_gp.py:1113-1172`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/multigene_gp.py#L1113-L1172)
+  bunun yerine aşan ağacı bir ebeveyn ağacıyla değiştirir; varsayılan
+  kullanıcı talebini izler ve kaynakla aynı olduğu iddia edilmez.
+- **Olasılıklar:** Tez oranların hangi sıklıkta uygulandığını belirtmez.
+  `probability_application=per_round` seçimiyle 10 çaprazlama turunun her
+  birinde 0,9 ve her yavrunun 10 mutasyon turunun her birinde bağımsız 0,1
+  kullanılır. Güncel kaynak [`generation.py:213-275`](https://github.com/hengzhe-zhang/EvolutionaryForest/blob/d3214277003ebd0c0ce2cfc0b7ac5fb38024abfe/evolutionary_forest/component/generation.py#L213-L275)
+  bu sıklığı destekler. Alternatif `per_pair` yapılandırılabilir.
+- **Diğer varyasyon ayrıntıları:** Tezde mutasyon alt ağacının başlangıç
+  boyutu ve çaprazlama noktasının kökü içerip içermediği yoktur. Güncel
+  kaynak varsayılanı mutasyonda `full` 0–2 derinlikli ağaç ve DEAP
+  `cxOnePoint` (kök hariç); burada da bunlar kullanıldı. `mutation_method`,
+  mutasyon aralığı ve `crossover_include_root` yapılandırılabilir. İşlev
+  değerlendirmesinde taşma ve geçersiz sonuçlar
+  sessizce kırpılmak yerine hata verir; bu da tezde belirtilmeyen bir seçimdir.

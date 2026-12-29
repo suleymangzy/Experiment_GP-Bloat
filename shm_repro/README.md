@@ -18,3 +18,15 @@ Kayıt sayısı 98 değilse komut filtrelenmiş listeyi kaydeder, hata koduyla
 durur ve listeyi elle düzeltmez. Seçim ve sınırlamaları için
 `docs\DEVIATIONS.md` dosyasına bakın. Metaveri kaynağı `config.yaml` içinde
 değiştirilebilir; varsayılan paketle gelen dosyadır.
+
+## Temsil ve operatörler
+
+`shm_repro.trees`, değişmez ifade ağaçları, vektörel işleçler, rampalı
+yarı-yarıya başlatma ve çok ağaçlı çaprazlama/mutasyon içerir. Derinlik
+kenar sayısıdır: tek yapraklı ağacın kökü **0**, çocuğu **1** derinliğindedir.
+Temsil ayarları `config.yaml` içindedir; tezde belirtilmeyen seçimlerin
+gerekçeleri `docs\DEVIATIONS.md` dosyasındadır.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest shm_repro.test_datasets shm_repro.test_trees
+```

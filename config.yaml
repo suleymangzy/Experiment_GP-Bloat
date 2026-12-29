@@ -2,3 +2,22 @@ datasets:
   # null selects the summary metadata bundled with the pinned PMLB package.
   # An alternative TSV path is resolved relative to the repository root.
   metadata_path: null
+
+representation:
+  trees_per_individual: 10
+  initial_min_depth: 0
+  initial_max_depth: 6
+  max_depth: 10
+  grow_terminal_probability: null
+  sqrt_mode: absolute
+  depth_limit_policy: keep_parent
+  probability_application: per_round
+  crossover_probability: 0.9
+  crossover_include_root: false
+  mutation_probability: 0.1
+  mutation_method: full
+  mutation_min_depth: 0
+  mutation_max_depth: 2
+
+lexicase:
+  mad_scope: population

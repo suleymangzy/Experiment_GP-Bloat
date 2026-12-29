@@ -44,8 +44,10 @@ def select_datasets(metadata, regression_names):
 def load_config(path):
     with path.open(encoding="utf-8") as file:
         config = yaml.safe_load(file)
-    if not isinstance(config, dict) or set(config) != {"datasets"}:
-        raise ValueError("Config must contain only the datasets section")
+    if not isinstance(config, dict) or "datasets" not in config or (
+        set(config) - {"datasets", "representation", "lexicase"}
+    ):
+        raise ValueError("Config must contain datasets and only known sections")
     datasets = config["datasets"]
     if not isinstance(datasets, dict) or set(datasets) != {"metadata_path"}:
         raise ValueError("datasets must contain only metadata_path")
