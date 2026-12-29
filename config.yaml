@@ -1,0 +1,4 @@
+datasets:
+  # null selects the summary metadata bundled with the pinned PMLB package.
+  # An alternative TSV path is resolved relative to the repository root.
+  metadata_path: null
