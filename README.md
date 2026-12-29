@@ -4,6 +4,16 @@ Bu depo, az eğitim örnekli koşullarda SHM-GP ile yedi bloat kontrol yöntemin
 karşılaştırır. RidgeCV ayrı bir referanstır. Deney ve keşifsel analiz planı
 `docs\PROTOCOL.md`, uygulama seçimleri `docs\DEVIATIONS.md` içindedir.
 
+## Ana deney sonuçları
+
+320 GP ve 40 RidgeCV koşusu tamamlanmıştır. Bulgular, doğrulama ve
+sınırlılıklar [REPORT.md](REPORT.md) içindedir. SHM-GP'nin boyutu küçültürken
+genellemeyi koruduğu hipotezi bu deneyde desteklenmemiştir.
+
+Yedi özet tablo `results\tables\`, üç şekil `results\figures\` dizinindedir.
+Yayımlanan türetilmiş çıktılar Git'te bulunur; ham sonuçlar ve günlükler
+Git'e eklenmez.
+
 ## Kurulum ve test
 
 Python 3.10 ile depo kökünde:
@@ -38,7 +48,13 @@ Analiz planı commit edildikten ve süre ölçümü onaylandıktan sonra:
 
 Koşucu eksik koşuları checkpoint'ten sürdürür; hata günlüklerini korur.
 `--workers` süreç sayısı süre ve bellek ön ölçümüne göre seçilmelidir.
-Analiz eksik koşularda durur. Ham veriler ve sonuçlar Git'e eklenmez.
+Analiz eksik koşularda durur. Ham veriler ve koşu sonuçları Git'e eklenmez.
+Analiz komutu ayrıca `results\raw\runs.csv` dosyasını yeniden yazar.
+Tam yerel ham sonuçlar ve bu dosya mevcutken şekilleri yeniden üretmek için:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\make_figures.py
+```
 
 ## Dizinler
 
