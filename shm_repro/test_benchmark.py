@@ -1,14 +1,15 @@
+import os
 import tempfile
 import unittest
 from dataclasses import asdict
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import numpy as np
 from sklearn.model_selection import train_test_split
 from threadpoolctl import threadpool_limits
 
-from shm_repro.benchmark import peak_memory_bytes, run, tuples
+from shm_repro.benchmark import atomic_write, peak_memory_bytes, run, tuples
 from shm_repro.datasets import ROOT
 from shm_repro.engine import PopulationEvaluator
 from shm_repro.pilot import run_pilot
@@ -36,6 +37,44 @@ class BenchmarkTests(unittest.TestCase):
         return run(self.x, self.y, "synthetic", 4, 8, 3, 2, self.tree, self.ridge,
                    self.semantic, self.mad_scope, method, cache, Path(self.temp.name) / output,
                    fingerprint, {}, {}, stop_after_generation=stop, progress=False)
+
+    def test_atomic_write_retries_transient_permission_errors(self):
+        destination = Path(self.temp.name) / "checkpoint.json"
+        destination.write_text("original", encoding="utf-8")
+        real_replace = os.replace
+        failures = [True, True]
+
+        def replace(source, target):
+            if failures:
+                failures.pop()
+                raise PermissionError("locked")
+            return real_replace(source, target)
+
+        with patch("shm_repro.benchmark.os.replace", side_effect=replace) as replace_mock, \
+             patch("shm_repro.benchmark.time.sleep") as sleep, \
+             self.assertLogs("shm_repro.benchmark", level="WARNING") as logs:
+            atomic_write(destination, "updated")
+        self.assertEqual(destination.read_text(encoding="utf-8"), "updated")
+        self.assertEqual(replace_mock.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(0.5), call(1.0)])
+        self.assertEqual(len(logs.output), 2)
+        self.assertEqual(list(destination.parent.glob("checkpoint.json.*.tmp")), [])
+
+    def test_atomic_write_preserves_old_and_temporary_files_on_exhaustion(self):
+        destination = Path(self.temp.name) / "checkpoint.json"
+        destination.write_text("original", encoding="utf-8")
+        with patch("shm_repro.benchmark.os.replace", side_effect=PermissionError("locked")) as replace, \
+             patch("shm_repro.benchmark.time.sleep") as sleep, \
+             self.assertLogs("shm_repro.benchmark", level="WARNING") as logs:
+            with self.assertRaises(PermissionError):
+                atomic_write(destination, "new checkpoint")
+        self.assertEqual(replace.call_count, 5)
+        self.assertEqual(sleep.call_args_list, [call(0.5), call(1.0), call(2.0), call(4.0)])
+        self.assertEqual(len(logs.output), 5)
+        self.assertEqual(destination.read_text(encoding="utf-8"), "original")
+        temporary = list(destination.parent.glob("checkpoint.json.*.tmp"))
+        self.assertEqual(len(temporary), 1)
+        self.assertEqual(temporary[0].read_text(encoding="utf-8"), "new checkpoint")
 
     def test_cached_matches_original_pilot_and_uncached(self):
         baseline_best = []
@@ -111,7 +150,19 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertIsNone(self.execute(method + "_resumed", method, cache=32, stop=0))
                 with self.assertRaisesRegex(ValueError, "Checkpoint"):
                     self.execute(method + "_resumed", method, cache=32, fingerprint="different")
-                resumed = self.execute(method + "_resumed", method, cache=32)
+                real_replace = os.replace
+                failures = [True, True]
+
+                def replace(source, target):
+                    if failures:
+                        failures.pop()
+                        raise PermissionError("locked")
+                    return real_replace(source, target)
+
+                with patch("shm_repro.benchmark.os.replace", side_effect=replace), \
+                     patch("shm_repro.benchmark.time.sleep"), \
+                     self.assertLogs("shm_repro.benchmark", level="WARNING"):
+                    resumed = self.execute(method + "_resumed", method, cache=32)
                 self.assertEqual(uninterrupted[0], resumed[0])
                 for field in ("best_individual", "best_loocv_squared_errors", "test_predictions",
                               "train_r2", "test_r2", "counters", "split_sha256"):

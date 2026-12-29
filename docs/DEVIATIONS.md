@@ -218,3 +218,10 @@ SR-Forest makalesidir.
   sonrasında kaybedilen hesap süresi toplama girmez. Windows'ta süreç başına `PeakWorkingSetSize` ölçülür,
   kesintili çalışmada süreçlerin en yüksek değeri raporlanır. Bu değer sistemin
   toplam bellek tüketimi veya çoklu süreç toplamı değildir.
+- **Checkpoint yazımı:** Her yazım aynı dizinde ayrı bir geçici dosyaya
+  yapılır ve atomik `os.replace` kullanılır. `PermissionError` durumunda dört
+  tekrar sırasıyla 0,5, 1, 2 ve 4 saniye bekleyerek günlüğe kaydedilir.
+  Beşinci başarısızlıkta hata yükseltilir; önceki checkpoint ve geçici dosya
+  korunur. Bu kod değişikliği güvenlik özeti doğrulaması nedeniyle eski kodla
+  üretilen checkpoint'lerden yeni kodla devamı engeller; eski dosyalar
+  değiştirilmez ve yeni ölçüm yeni bir denemede başlar.

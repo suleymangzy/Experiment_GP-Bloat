@@ -6,9 +6,11 @@ import ctypes
 import hashlib
 import io
 import json
+import logging
 import os
 import platform
 import sys
+import tempfile
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -27,6 +29,11 @@ from shm_repro.engine import METHODS, PopulationEvaluator, mean_tree_size, next_
 from shm_repro.ridge import load_ridge_config, select_best_individual
 from shm_repro.semantic import SemanticCounters, load_mad_scope, load_semantic_config
 from shm_repro.trees import initialize_population, load_tree_config, size
+
+
+LOGGER = logging.getLogger(__name__)
+REPLACE_ATTEMPTS = 5
+INITIAL_RETRY_DELAY = 0.5
 
 
 def peak_memory_bytes():
@@ -59,16 +66,28 @@ def peak_memory_bytes():
 
 
 def atomic_write(path, text):
-    temporary = path.with_name(path.name + ".tmp")
-    try:
-        with temporary.open("w", encoding="utf-8", newline="") as file:
-            file.write(text)
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temporary, path)
-    finally:
-        if temporary.exists():
-            temporary.unlink()
+    path = Path(path)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="", dir=path.parent,
+        prefix=path.name + ".", suffix=".tmp", delete=False,
+    ) as file:
+        temporary = Path(file.name)
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            os.replace(temporary, path)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS - 1:
+                LOGGER.error("Atomic replace failed; original and temporary file preserved: %s",
+                             temporary)
+                raise
+            delay = INITIAL_RETRY_DELAY * (2 ** attempt)
+            LOGGER.warning("Atomic replace denied; retry %d/%d in %.1f seconds: %s",
+                           attempt + 1, REPLACE_ATTEMPTS - 1, delay, temporary)
+            time.sleep(delay)
 
 
 def fingerprint(config_path, data_path, parameters):
