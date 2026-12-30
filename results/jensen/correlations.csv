@@ -1,0 +1,17 @@
+dataset,metric,n,spearman_rho,status
+1028_SWD,test_r2,40,-0.6677298311444654,ok
+1028_SWD,generalization_gap,40,0.6748592870544091,ok
+197_cpu_act,test_r2,40,-0.021575984990619138,ok
+197_cpu_act,generalization_gap,40,0.04352720450281427,ok
+201_pol,test_r2,40,-0.09230769230769233,ok
+201_pol,generalization_gap,40,0.31744840525328333,ok
+294_satellite_image,test_r2,40,-0.04484052532833021,ok
+294_satellite_image,generalization_gap,40,0.10769230769230771,ok
+547_no2,test_r2,40,-0.22495309568480304,ok
+547_no2,generalization_gap,40,0.3921200750469044,ok
+574_house_16H,test_r2,40,-0.23508442776735464,ok
+574_house_16H,generalization_gap,40,0.41500938086303946,ok
+first_principles_supernovae_zr,test_r2,40,0.43602251407129466,ok
+first_principles_supernovae_zr,generalization_gap,40,-0.45046904315197006,ok
+nikuradse_2,test_r2,40,-0.22926829268292684,ok
+nikuradse_2,generalization_gap,40,0.2943714821763603,ok
