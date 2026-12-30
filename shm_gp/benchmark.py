@@ -24,7 +24,9 @@ import yaml
 from sklearn.metrics import r2_score
 from sklearn.preprocessing import StandardScaler
 from shm_gp.data import split_indices
-from shm_gp.engine import METHODS, PopulationEvaluator, mean_tree_size, next_population
+from shm_gp.engine import (
+    STANDARD_METHODS, PopulationEvaluator, mean_tree_size, next_population,
+)
 from shm_gp.methods import alpha_environmental_selection, approximate_subtrees
 from shm_gp.ridge import select_best_individual
 from shm_gp.semantic import SemanticCounters
@@ -99,7 +101,8 @@ def fingerprint(config_path, data_path, parameters):
                  ROOT / "shm_gp" / "engine.py", ROOT / "shm_gp" / "methods.py",
                  ROOT / "shm_gp" / "runner.py",
                  ROOT / "shm_gp" / "trees.py",
-                 ROOT / "shm_gp" / "ridge.py", ROOT / "shm_gp" / "semantic.py"):
+                 ROOT / "shm_gp" / "ridge.py", ROOT / "shm_gp" / "semantic.py",
+                 ROOT / "shm_gp" / "vjm.py", ROOT / "shm_gp" / "vicinal.py"):
         digest.update(path.read_bytes())
     versions = {"python": platform.python_version(), "numpy": np.__version__,
                 "pandas": pd.__version__, "sklearn": sklearn.__version__,
@@ -120,7 +123,7 @@ def tuples(value):
 def run(x, y, dataset, seed, population_size, generations, elites, tree_config,
         ridge_config, semantic_config, mad_scope, method, cache_entries, output,
         run_fingerprint, config, versions, stop_after_generation=None, progress=True):
-    if method not in METHODS or population_size < 2 or generations < 1:
+    if method not in STANDARD_METHODS or population_size < 2 or generations < 1:
         raise ValueError("Invalid method or population/generation budget")
     if not 0 <= elites < population_size or cache_entries < 0:
         raise ValueError("Invalid elite count or cache size")

@@ -24,7 +24,10 @@ class ProtocolConfigTests(unittest.TestCase):
         })
         self.assertEqual(config["methods"], [
             "SHM-GP", "DepthLimit", "DTS", "Tarpeian", "PAP", "alpha-MOGP", "TS-S", "DSA",
+            "VJM-GP", "VJM-GP+Cache",
         ])
+        self.assertEqual(config["evaluation_cache_entries"], 2048)
+        self.assertEqual(config["vjm"]["tree_cache_entries"], 32768)
         self.assertEqual(config["seeds"], list(range(5)))
         self.assertEqual((config["population_size"], config["generations"], config["elites"]),
                          (200, 100, 2))

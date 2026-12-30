@@ -10,13 +10,21 @@ import pandas as pd
 from scipy.stats import friedmanchisquare, rankdata, wilcoxon
 
 from shm_gp.benchmark import ROOT, atomic_write
-from shm_gp.runner import DEFAULT_CONFIG, datasets, load_config, make_jobs
+from shm_gp.common_jensen import calculate_common_jensen
+from shm_gp.runner import (
+    DEFAULT_CONFIG, DEFAULT_RESULTS, datasets, ensure_v2_results_path, load_config, make_jobs,
+)
 
 
 RAW_COLUMNS = [
-    "dataset", "group", "seed", "method", "train_r2", "test_r2", "gap",
+    "dataset", "group", "seed", "method", "train_r2", "test_r2", "train_test_gap",
     "avg_tree_size", "total_nodes", "time_s", "peak_mb",
+    "cache_hit_rate_pct", "cache_speedup_pct",
 ]
+ANALYSIS_METRICS = (
+    "test_r2", "train_test_gap", "avg_tree_size", "total_nodes",
+    "common_jensen_gap", "time_s",
+)
 
 
 def load_runs(config, raw_dir, config_path):
@@ -43,22 +51,47 @@ def load_runs(config, raw_dir, config_path):
         row = {
             "dataset": job["dataset"], "group": job["group"], "seed": job["seed"],
             "method": job["method"], "train_r2": summary["train_r2"],
-            "test_r2": summary["test_r2"], "gap": summary["gap"],
+            "test_r2": summary["test_r2"], "train_test_gap": summary["gap"],
             "avg_tree_size": summary["mean_tree_size"], "total_nodes": summary["total_nodes"],
             "time_s": summary["elapsed_seconds"],
             "peak_mb": summary["peak_process_working_set_bytes"] / (1024 ** 2),
+            "cache_hit_rate_pct": summary.get("tree_cache_hit_rate_pct"),
+            "cache_speedup_pct": None,
         }
-        required = ("train_r2", "test_r2", "gap", "time_s", "peak_mb")
+        required = ("train_r2", "test_r2", "train_test_gap", "time_s", "peak_mb")
         if any(not np.isfinite(row[key]) for key in required):
             raise ValueError(f"Nonfinite run metric: {output}")
-        if not np.isclose(row["gap"], row["train_r2"] - row["test_r2"]):
+        if not np.isclose(row["train_test_gap"], row["train_r2"] - row["test_r2"]):
             raise ValueError(f"Inconsistent generalization gap: {output}")
         if job["method"] != config["reference"] and (
                 not np.isfinite(row["avg_tree_size"]) or not np.isfinite(row["total_nodes"])
                 or row["avg_tree_size"] <= 0 or row["total_nodes"] <= 0):
             raise ValueError(f"Missing GP size metric: {output}")
+        if job["method"] == "VJM-GP+Cache" and (
+                row["cache_hit_rate_pct"] is None
+                or not np.isfinite(row["cache_hit_rate_pct"])
+                or not 0 <= row["cache_hit_rate_pct"] <= 100):
+            raise ValueError(f"Missing VJM tree-cache hit rate: {output}")
         rows.append(row)
     return pd.DataFrame(rows, columns=RAW_COLUMNS)
+
+
+def _append_cache_speedup(raw):
+    speed = raw.loc[raw["method"].isin(("VJM-GP", "VJM-GP+Cache")),
+                    ["dataset", "seed", "method", "time_s"]]
+    wide = speed.pivot(index=["dataset", "seed"], columns="method", values="time_s")
+    if set(wide.columns) != {"VJM-GP", "VJM-GP+Cache"} or wide.isna().any().any():
+        raise ValueError("Both VJM methods must have matching timed runs")
+    if np.any(wide["VJM-GP"] <= 0):
+        raise ValueError("VJM-GP elapsed times must be positive")
+    speedup = ((wide["VJM-GP"] - wide["VJM-GP+Cache"]) / wide["VJM-GP"] * 100)
+    speedup = speedup.rename("cache_speedup_pct").reset_index()
+    mask = raw["method"] == "VJM-GP+Cache"
+    values = raw.loc[mask, ["dataset", "seed"]].merge(
+        speedup, on=["dataset", "seed"], validate="one_to_one"
+    )
+    raw.loc[mask, "cache_speedup_pct"] = values["cache_speedup_pct"].to_numpy()
+    return raw
 
 
 def holm(p_values):
@@ -90,7 +123,10 @@ def signed_rank(differences):
 
 
 def summarize(raw, config):
-    metrics = ["train_r2", "test_r2", "gap", "avg_tree_size", "total_nodes", "time_s", "peak_mb"]
+    if ("common_jensen_gap" not in raw
+            or not np.isfinite(raw["common_jensen_gap"].to_numpy(dtype=float)).all()):
+        raise ValueError("Every method/run must have a finite common Jensen gap")
+    metrics = ["train_r2", *ANALYSIS_METRICS, "peak_mb"]
     keys = ["dataset", "group", "method", "seed"]
     expected = {(dataset, group, method, seed)
                 for dataset, group in datasets(config)
@@ -115,8 +151,9 @@ def summarize(raw, config):
                     [metric + "_difference" for metric in metrics]]
 
     gp = summary[summary["method"].isin(config["methods"])]
-    friedman_rows, ranking_rows, test_frames = [], [], []
-    for metric, direction in (("test_r2", -1), ("avg_tree_size", 1)):
+    friedman_rows, ranking_rows = [], []
+    for metric, direction in (("test_r2", -1), ("avg_tree_size", 1),
+                              ("common_jensen_gap", 1), ("time_s", 1)):
         matrix = gp.pivot(index="dataset", columns="method", values=metric + "_median")
         matrix = matrix.loc[:, config["methods"]]
         if len(matrix) < 2 or not np.isfinite(matrix.to_numpy()).all():
@@ -139,20 +176,61 @@ def summarize(raw, config):
                           for row in matrix.to_numpy()])
         ranking_rows.extend({"metric": metric, "method": method, "mean_rank": mean_rank}
                             for method, mean_rank in zip(matrix.columns, ranks.mean(axis=0)))
-        comparisons = []
-        for method in config["methods"]:
-            if method == "SHM-GP":
-                continue
-            p, effect = signed_rank(matrix[method].to_numpy() - matrix["SHM-GP"].to_numpy())
-            comparisons.append({"metric": metric, "method": method, "p_value": p,
-                                "rank_biserial": effect})
-        frame = pd.DataFrame(comparisons)
-        frame["p_holm"] = holm(frame["p_value"])
-        test_frames.append(frame)
+    tests = []
+
+    def compare(family, baseline, comparator, metric, wide):
+        p_value, effect = signed_rank(wide[comparator] - wide[baseline])
+        tests.append({
+            "family": family, "baseline": baseline, "comparator": comparator,
+            "metric": metric, "n_datasets": len(wide), "p_value": p_value,
+            "rank_biserial": effect,
+        })
+
+    vjm_metrics = ("test_r2", "avg_tree_size", "common_jensen_gap", "time_s")
+    shm_metrics = ("test_r2", "avg_tree_size", "common_jensen_gap", "time_s")
+    for metric in vjm_metrics:
+        methods = [method for method in config["methods"] + [config["reference"]]
+                   if method != "VJM-GP" and not (
+                       metric == "avg_tree_size" and method == config["reference"])]
+        values = summary.pivot(index="dataset", columns="method", values=metric + "_median")
+        for method in methods:
+            compare("VJM-GP_vs_others", "VJM-GP", method, metric, values)
+    gp_methods = config["methods"]
+    for metric in shm_metrics:
+        values = summary.pivot(index="dataset", columns="method", values=metric + "_median")
+        for method in gp_methods:
+            if method != "SHM-GP":
+                compare("SHM-GP_vs_GP", "SHM-GP", method, metric, values)
+
+    paired_vjm = raw.loc[raw["method"].isin(("VJM-GP", "VJM-GP+Cache"))].pivot(
+        index=["dataset", "seed"], columns="method", values="test_r2"
+    )
+    bitwise_equal = bool(np.array_equal(
+        paired_vjm["VJM-GP"].to_numpy(), paired_vjm["VJM-GP+Cache"].to_numpy()
+    ))
+    if not bitwise_equal:
+        raise ValueError("VJM-GP and VJM-GP+Cache test_r2 values are not bitwise equal")
+    for metric in ("time_s", "test_r2"):
+        values = summary.loc[summary["method"].isin(("VJM-GP", "VJM-GP+Cache"))].pivot(
+            index="dataset", columns="method", values=metric + "_median"
+        )
+        compare("VJM-GP_vs_Cache", "VJM-GP", "VJM-GP+Cache", metric, values)
+
+    tests = pd.DataFrame(tests)
+    tests["bitwise_equal"] = None
+    tests.loc[
+        (tests["family"] == "VJM-GP_vs_Cache") & (tests["metric"] == "test_r2"),
+        "bitwise_equal",
+    ] = bitwise_equal
+    tests["p_holm"] = tests.groupby(["family", "metric"])["p_value"].transform(
+        lambda values: holm(values.to_numpy())
+    )
+    tests["mean_cache_speedup_pct"] = None
+    speedup = raw.loc[raw["method"] == "VJM-GP+Cache", "cache_speedup_pct"].mean()
+    tests.loc[tests["family"] == "VJM-GP_vs_Cache", "mean_cache_speedup_pct"] = speedup
     friedman = pd.DataFrame(friedman_rows)
     rankings = pd.DataFrame(ranking_rows)
-    tests = pd.concat(test_frames, ignore_index=True)
-    group = summary.groupby(["group", "method"], as_index=False)["test_r2_median"].agg(
+    group = raw.groupby(["group", "method"], as_index=False)[list(ANALYSIS_METRICS)].agg(
         ["median", "min", "max"]
     ).reset_index()
     ridge = paired.loc[paired["method"] == config["reference"]].copy()
@@ -163,13 +241,84 @@ def save_table(path, frame):
     atomic_write(path, frame.to_csv(index=False, lineterminator="\n"))
 
 
+def render_report(raw, summary, friedman, rankings, tests):
+    methods = sorted(raw["method"].unique())
+    method_table = summary.groupby("method", as_index=False)[
+        ["test_r2_median", "train_test_gap_median", "common_jensen_gap_median", "time_s_median"]
+    ].mean().set_index("method").reindex(methods)
+    lines = [
+        "# V2 ana deney raporu",
+        "",
+        f"Tamamlanan koşu sayısı: **{len(raw)}**; yöntem sayısı: **{len(methods)}**.",
+        "",
+        "Aşağıdaki değerler veri kümesi içindeki tohum medyanlarının yöntemler "
+        "üzerinden ortalamasıdır; ham koşu sonuçları `raw/runs.csv` içindedir.",
+        "",
+        "| Yöntem | Test R² | Eğitim-test farkı | Ortak Jensen açığı | Süre (s) |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for method, row in method_table.iterrows():
+        lines.append(
+            f"| {method} | {row['test_r2_median']:.6g} | "
+            f"{row['train_test_gap_median']:.6g} | "
+            f"{row['common_jensen_gap_median']:.6g} | {row['time_s_median']:.6g} |"
+        )
+    lines.extend(["", "## Friedman testleri", "",
+                  "| Ölçüt | GP yöntemi | χ² | p | Kendall W | Durum |",
+                  "|---|---:|---:|---:|---:|---|"])
+    for _, row in friedman.iterrows():
+        statistic = "" if pd.isna(row["statistic"]) else f"{row['statistic']:.6g}"
+        p_value = "" if pd.isna(row["p_value"]) else f"{row['p_value']:.6g}"
+        effect = "" if pd.isna(row["kendall_w"]) else f"{row['kendall_w']:.6g}"
+        lines.append(
+            f"| {row['metric']} | {row['methods']} | {statistic} | {p_value} | "
+            f"{effect} | {row['status']} |"
+        )
+    lines.extend(["", "## GP kesitinde ortalama sıralar", "",
+                  "| Ölçüt | Yöntem | Ortalama sıra |",
+                  "|---|---|---:|"])
+    for _, row in rankings.iterrows():
+        lines.append(f"| {row['metric']} | {row['method']} | {row['mean_rank']:.6g} |")
+    vjm_cache = raw[raw["method"] == "VJM-GP+Cache"]
+    exact = tests.loc[
+        (tests["family"] == "VJM-GP_vs_Cache") & (tests["metric"] == "test_r2"),
+        "bitwise_equal",
+    ]
+    lines.extend([
+        "",
+        "## Önbellek ve ikili testler",
+        "",
+        f"VJM-GP+Cache ortalama ağaç cache isabet oranı: "
+        f"{vjm_cache['cache_hit_rate_pct'].mean():.3f}%; "
+        f"VJM-GP'ye göre ortalama hızlanma: "
+        f"{vjm_cache['cache_speedup_pct'].mean():.3f}%.",
+        f"VJM-GP / VJM-GP+Cache test R² bit-eşitliği: "
+        f"**{bool(exact.iloc[0]) if len(exact) else False}**.",
+        "",
+        f"Holm düzeltmesinden sonra p < 0,05 olan karşılaştırma sayısı: "
+        f"{int((tests['p_holm'] < 0.05).sum())} / {len(tests)}.",
+        "İstatistiksel karşılaştırmalar keşifseldir; anlamlılık yokluğu "
+        "eşdeğerlik veya genellemenin korunduğu anlamına gelmez.",
+        "",
+        "Tüm tablolar `tables/` altında; tasarım ve sınırlılıklar "
+        "`../docs/PROTOCOL.md` içindedir.",
+        "",
+    ])
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-    parser.add_argument("--results", type=Path, default=ROOT / "results")
+    parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
     args = parser.parse_args()
+    ensure_v2_results_path(args.results)
     config = load_config(args.config)
     raw = load_runs(config, args.results / "raw", args.config)
+    jensen = calculate_common_jensen(config, args.results / "raw", args.config)
+    raw = raw.merge(jensen, on=["dataset", "group", "seed", "method"],
+                    validate="one_to_one")
+    raw = _append_cache_speedup(raw)
     tables = summarize(raw, config)
     output = args.results / "tables"
     output.mkdir(parents=True, exist_ok=True)
@@ -178,6 +327,10 @@ def main():
              "friedman", "ranks", "wilcoxon_holm", "ridge_comparison")
     for name, frame in zip(names, tables):
         save_table(output / f"{name}.csv", frame)
+    atomic_write(
+        args.results / "REPORT_V2.md",
+        render_report(raw, tables[0], tables[3], tables[4], tables[5]),
+    )
 
 
 if __name__ == "__main__":

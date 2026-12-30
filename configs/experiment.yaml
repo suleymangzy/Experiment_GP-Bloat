@@ -10,13 +10,14 @@ datasets:
     - 201_pol
     - first_principles_supernovae_zr
 
-methods: [SHM-GP, DepthLimit, DTS, Tarpeian, PAP, alpha-MOGP, TS-S, DSA]
+methods: [SHM-GP, DepthLimit, DTS, Tarpeian, PAP, alpha-MOGP, TS-S, DSA, VJM-GP, VJM-GP+Cache]
 reference: RidgeCV
 seeds: [0, 1, 2, 3, 4]
 population_size: 200
 generations: 100
 elites: 2
 offspring_rounds_per_pair: 10
+evaluation_cache_entries: 2048
 selection: automatic_epsilon_lexicase
 gsg: false
 functions: [Add, Sub, Mul, AQ, Sin, Cos, SqrtAbs, Max, Min, Negative]
@@ -70,3 +71,8 @@ shm:
 ridge:
   alphas: [0.1, 1.0, 10.0]
   standardize_constructed_features: true
+
+vjm:
+  vicinal_neighbors: 10
+  label_gamma: 0.5
+  tree_cache_entries: 32768

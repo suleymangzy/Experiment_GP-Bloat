@@ -2,6 +2,8 @@ import os
 import tempfile
 import unittest
 from dataclasses import asdict
+import hashlib
+import json
 from pathlib import Path
 from unittest.mock import call, patch
 
@@ -10,7 +12,7 @@ from threadpoolctl import threadpool_limits
 
 from shm_gp.benchmark import ROOT, atomic_write, fingerprint, peak_memory_bytes, run, tuples
 from shm_gp.data import split_indices
-from shm_gp.engine import METHODS, PopulationEvaluator
+from shm_gp.engine import STANDARD_METHODS, PopulationEvaluator
 from shm_gp.methods import alpha_environmental_selection, approximate_subtrees
 from shm_gp.pilot import run_pilot
 from shm_gp.ridge import load_ridge_config, select_best_individual
@@ -156,7 +158,7 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_checkpoint_resume_and_fingerprint(self):
         with threadpool_limits(limits=1):
-            for method in METHODS:
+            for method in STANDARD_METHODS:
                 uninterrupted = self.execute(method + "_whole", method, cache=32)
                 self.assertIsNone(self.execute(method + "_resumed", method, cache=32, stop=0))
                 with self.assertRaisesRegex(ValueError, "Checkpoint"):
@@ -188,7 +190,7 @@ class BenchmarkTests(unittest.TestCase):
         x_changed[test] += 7
         y_changed[test] += 5
         with threadpool_limits(limits=1):
-            for method in METHODS:
+            for method in STANDARD_METHODS:
                 with self.subTest(method=method):
                     original = self.execute("leak-original-" + method, method, cache=32)
                     changed = run(
@@ -200,6 +202,29 @@ class BenchmarkTests(unittest.TestCase):
                     self.assertEqual(original[0], changed[0])
                     self.assertEqual(original[1]["best_individual"], changed[1]["best_individual"])
                     self.assertEqual(original[1]["train_r2"], changed[1]["train_r2"])
+
+    def test_existing_methods_keep_pre_vjm_rng_and_results(self):
+        expected = {
+            "SHM-GP": (0.9968084928248199, 3.3, "16281725ef7f39c5ddc7db61f055a436c3b4c73eb0d94bb8c15cf1670b9f17cc"),
+            "DepthLimit": (0.4688214108716735, 16.6, "adf767a5bee80add404947653640d08642bd0300df1e00ac71354c2b5c361fa9"),
+            "DTS": (0.9485289621619535, 15.7, "dc21c3d36a17ae1248e0f5d79580eb5da2e46e3388fa6b51512c7eee36929380"),
+            "Tarpeian": (0.9717057210539664, 16.5, "329db2864bcc5dc6b5104450735801431dc25314e75b14e9eb5174829b3e9a81"),
+            "PAP": (0.9798344454971196, 14.4, "071f20a86b9f8b060a2cbd950cb7355a321df87c25423fd07e54d6339b4000f8"),
+            "alpha-MOGP": (0.9066518949633233, 14.6, "a55bedd7d32ad614926116a05d2208376092d25a398ef9b0caff996ed9faf88d"),
+            "TS-S": (-0.35839995232857436, 5.0, "c3292d85439e848ce6dc58c8b3cdf678dd8e1dfd4b3eda5ee5ec6471172be620"),
+            "DSA": (0.10735782525601645, 14.7, "7b9538618a24d25b72284b5f656822e4e94e7ccaa644836a9e797d355bfd0ca0"),
+        }
+        with threadpool_limits(limits=1):
+            for method in STANDARD_METHODS:
+                with self.subTest(method=method):
+                    _, summary = self.execute("legacy-" + method, method, cache=64)
+                    score, mean_size, tree_hash = expected[method]
+                    self.assertEqual(summary["test_r2"], score)
+                    self.assertEqual(summary["mean_tree_size"], mean_size)
+                    actual_hash = hashlib.sha256(json.dumps(
+                        summary["best_individual"], separators=(",", ":")
+                    ).encode()).hexdigest()
+                    self.assertEqual(actual_hash, tree_hash)
 
     def test_dsa_is_invoked_during_evolution(self):
         with patch("shm_gp.benchmark.approximate_subtrees",

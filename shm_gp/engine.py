@@ -12,7 +12,11 @@ from shm_gp.methods import (double_tournament, prune_and_plant, statistics_tourn
 from shm_gp.semantic import LexicaseSelector, SemanticCounters, prepare_for_selection
 from shm_gp.trees import size, vary_pair
 
-METHODS = ("SHM-GP", "DepthLimit", "DTS", "Tarpeian", "PAP", "alpha-MOGP", "TS-S", "DSA")
+STANDARD_METHODS = (
+    "SHM-GP", "DepthLimit", "DTS", "Tarpeian", "PAP", "alpha-MOGP", "TS-S", "DSA",
+)
+VJM_METHODS = ("VJM-GP", "VJM-GP+Cache")
+METHODS = STANDARD_METHODS + VJM_METHODS
 
 
 class PopulationEvaluator:
@@ -20,7 +24,7 @@ class PopulationEvaluator:
 
     def __init__(self, x_train, y_train, ridge_config, tree_config,
                  semantic_config, method, max_entries=0):
-        if method not in METHODS:
+        if method not in STANDARD_METHODS:
             raise ValueError(f"Unknown method: {method}")
         if type(max_entries) is not int or max_entries < 0:
             raise ValueError("max_entries must be a nonnegative integer")

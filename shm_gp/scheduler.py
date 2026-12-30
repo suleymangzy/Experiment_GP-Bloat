@@ -25,6 +25,8 @@ def command(job, data_dir):
     ]
     if "config" in job:
         result.extend(("--config", str(job["config"])))
+    if "vicinal_data" in job:
+        result.extend(("--vicinal-data", str(job["vicinal_data"])))
     return result
 
 

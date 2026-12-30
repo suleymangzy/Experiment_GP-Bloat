@@ -6,6 +6,7 @@ import io
 import json
 import subprocess
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -17,15 +18,18 @@ from sklearn.model_selection import LeaveOneOut
 from threadpoolctl import threadpool_limits
 
 from shm_gp.benchmark import ROOT, atomic_write, fingerprint, peak_memory_bytes, run
-from shm_gp.data import fetch_pmlb_data, split_dataset
-from shm_gp.engine import METHODS
+from shm_gp.data import fetch_pmlb_data, split_dataset, split_indices
+from shm_gp.engine import METHODS, VJM_METHODS
 from shm_gp.ridge import load_ridge_config
 from shm_gp.scheduler import run_batch
 from shm_gp.semantic import load_mad_scope, load_semantic_config
 from shm_gp.trees import load_tree_config
+from shm_gp.vicinal import load_vicinal, save_vicinal, synthesize, vicinal_rng
+from shm_gp.vjm import run_vjm
 
 
 DEFAULT_CONFIG = ROOT / "configs" / "experiment.yaml"
+DEFAULT_RESULTS = ROOT / "results_v2"
 DATASET_GROUPS = {
     "linear_reference_competitive": [
         "547_no2", "294_satellite_image", "1028_SWD", "574_house_16H",
@@ -68,6 +72,12 @@ def load_config(path):
         raise ValueError("Configured functions do not match the GP operators")
     if config["ridge_cv"] != "LOOCV" or config["ridge"]["alphas"] != [0.1, 1.0, 10.0]:
         raise ValueError("Unsupported Ridge CV or alpha settings")
+    if config.get("evaluation_cache_entries") != 2048:
+        raise ValueError("The shared individual-evaluation cache must contain 2048 entries")
+    if config.get("vjm") != {
+            "vicinal_neighbors": 10, "label_gamma": 0.5, "tree_cache_entries": 32768,
+    }:
+        raise ValueError("Unsupported VJM data or tree-cache settings")
     return config
 
 
@@ -88,6 +98,12 @@ def validate_main_design(config):
 
 def datasets(config):
     return [(name, group) for group, names in config["datasets"].items() for name in names]
+
+
+def ensure_v2_results_path(path):
+    protected = (ROOT / "results").resolve()
+    if Path(path).resolve() == protected:
+        raise ValueError("The original results directory is read-only for this experiment")
 
 
 def cache_dataset(name, data_dir):
@@ -113,7 +129,9 @@ def make_jobs(config, raw_dir, config_path, selected_dataset=None,
     return [
         {"dataset": dataset, "group": group, "seed": seed, "method": method,
          "output": Path(raw_dir) / "runs" / dataset / method / f"seed_{seed:02d}",
-         "config": Path(config_path)}
+         "config": Path(config_path),
+         **({"vicinal_data": Path(raw_dir) / "vicinal" / dataset
+             / f"seed_{seed:02d}.npz"} if method in VJM_METHODS else {})}
         for seed in config["seeds"] if selected_seed is None or seed == selected_seed
         for dataset, group in datasets(config)
         if selected_dataset is None or dataset == selected_dataset
@@ -156,7 +174,64 @@ def run_ridge(X, y, dataset, seed, output, digest, versions, alphas, config):
     return summary
 
 
-def run_worker(dataset, method, seed, config_path, data_dir, output):
+def _split_fingerprint(X, seed):
+    train, test = split_indices(len(X), seed)
+    return hashlib.sha256(
+        np.asarray(train, dtype="<i8").tobytes() + np.asarray(test, dtype="<i8").tobytes()
+    ).hexdigest()
+
+
+def _vicinal_fingerprint(config_path, data_path, seed, split_sha256):
+    digest = hashlib.sha256()
+    data_hash = hashlib.sha256(Path(data_path).read_bytes()).hexdigest()
+    for path in (Path(config_path), Path(data_path), ROOT / "shm_gp" / "vicinal.py",
+                 ROOT / "shm_gp" / "data.py"):
+        digest.update(path.read_bytes())
+    digest.update(f"{seed}:{split_sha256}:{data_hash}".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def prepare_vicinal_datasets(config, raw_dir, config_path, selected_dataset=None,
+                             selected_seed=None):
+    raw_dir = Path(raw_dir)
+    dataset_names = {name for name, _ in datasets(config)}
+    if selected_dataset is not None and selected_dataset not in dataset_names:
+        raise ValueError("Unknown dataset")
+    if selected_seed is not None and selected_seed not in config["seeds"]:
+        raise ValueError("Unknown seed")
+    for dataset, _ in datasets(config):
+        if selected_dataset is not None and dataset != selected_dataset:
+            continue
+        data_path = raw_dir / "datasets" / f"{dataset}.npz"
+        with np.load(data_path, allow_pickle=False) as archive:
+            X, y = archive["X"], archive["y"]
+        for seed in config["seeds"]:
+            if selected_seed is not None and seed != selected_seed:
+                continue
+            split_hash = _split_fingerprint(X, seed)
+            fingerprint_value = _vicinal_fingerprint(
+                config_path, data_path, seed, split_hash
+            )
+            output = raw_dir / "vicinal" / dataset / f"seed_{seed:02d}.npz"
+            if output.exists():
+                load_vicinal(output, fingerprint_value)
+                continue
+            data = split_dataset(X, y, seed, dataset)
+            started = time.perf_counter()
+            vicinal = synthesize(
+                data.X_train, data.y_train, vicinal_rng(seed), seed,
+                config["vjm"]["vicinal_neighbors"], config["vjm"]["label_gamma"],
+                cv_X=data.X_train_raw, cv_y=data.y_train_raw,
+            )
+            vicinal = replace(
+                vicinal,
+                preparation_time_s=time.perf_counter() - started,
+                split_sha256=split_hash,
+            )
+            save_vicinal(output, vicinal, fingerprint_value)
+
+
+def run_worker(dataset, method, seed, config_path, data_dir, output, vicinal_path=None):
     config = load_config(config_path)
     make_jobs(config, Path(output).parent, config_path, dataset, seed, method)
     path = Path(data_dir) / f"{dataset}.npz"
@@ -165,7 +240,9 @@ def run_worker(dataset, method, seed, config_path, data_dir, output):
     parameters = {
         "dataset": dataset, "method": method, "seed": seed,
         "population": config["population_size"], "generations": config["generations"],
-        "elites": config["elites"], "blas_threads": 1, "cache_entries": 2048,
+        "elites": config["elites"], "blas_threads": 1,
+        "individual_cache_entries": config["evaluation_cache_entries"],
+        "tree_cache_entries": config["vjm"]["tree_cache_entries"],
     }
     digest, versions = fingerprint(config_path, path, parameters)
     versions["dataset_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -173,10 +250,27 @@ def run_worker(dataset, method, seed, config_path, data_dir, output):
         if method == "RidgeCV":
             return run_ridge(X, y, dataset, seed, output, digest, versions,
                              load_ridge_config(config_path).alphas, config)
+        if method in VJM_METHODS:
+            path = Path(vicinal_path) if vicinal_path is not None else (
+                Path(data_dir).parent / "vicinal" / dataset / f"seed_{seed:02d}.npz"
+            )
+            split_hash = _split_fingerprint(X, seed)
+            vicinal = load_vicinal(
+                path, _vicinal_fingerprint(config_path, Path(data_dir) / f"{dataset}.npz",
+                                          seed, split_hash)
+            )
+            return run_vjm(
+                X, y, dataset, seed, config["population_size"], config["generations"],
+                load_tree_config(config_path), load_ridge_config(config_path),
+                load_mad_scope(config_path), method, vicinal,
+                config["vjm"]["tree_cache_entries"], config["evaluation_cache_entries"],
+                output, digest, config, versions,
+            )
         return run(X, y, dataset, seed, config["population_size"], config["generations"],
                    config["elites"], load_tree_config(config_path),
                    load_ridge_config(config_path), load_semantic_config(config_path),
-                   load_mad_scope(config_path), method, 2048, output, digest, config, versions)
+                   load_mad_scope(config_path), method,
+                   config["evaluation_cache_entries"], output, digest, config, versions)
 
 
 def require_committed_plan():
@@ -189,7 +283,7 @@ def require_committed_plan():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-    parser.add_argument("--results", type=Path, default=ROOT / "results")
+    parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--dataset")
     parser.add_argument("--seed", type=int)
@@ -197,12 +291,15 @@ def main():
     parser.add_argument("--worker", action="store_true")
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--vicinal-data", type=Path)
     args = parser.parse_args()
+    ensure_v2_results_path(args.results)
     if args.worker:
         if any(value is None for value in (args.dataset, args.seed, args.method,
                                             args.data_dir, args.output)):
             parser.error("Worker requires dataset, seed, method, data directory and output")
-        run_worker(args.dataset, args.method, args.seed, args.config, args.data_dir, args.output)
+        run_worker(args.dataset, args.method, args.seed, args.config, args.data_dir,
+                   args.output, args.vicinal_data)
         return
     if args.workers < 1:
         parser.error("workers must be positive")
@@ -217,6 +314,9 @@ def main():
     jobs = make_jobs(config, raw, args.config.resolve(), args.dataset, args.seed, args.method)
     for name in dict.fromkeys(job["dataset"] for job in jobs):
         cache_dataset(name, data_dir)
+    if args.method is None or args.method in VJM_METHODS:
+        prepare_vicinal_datasets(config, raw, args.config.resolve(),
+                                 args.dataset, args.seed)
     outcome = run_batch(jobs, args.workers, data_dir,
                         event_log=log_dir / "events.jsonl",
                         min_available_bytes=int(psutil.virtual_memory().total * 0.2))

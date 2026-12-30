@@ -292,3 +292,32 @@ SR-Forest makalesidir.
   korunur. Bu kod değişikliği güvenlik özeti doğrulaması nedeniyle eski kodla
   üretilen checkpoint'lerden yeni kodla devamı engeller; eski dosyalar
   değiştirilmez ve yeni ölçüm yeni bir denemede başlar.
+## V2 ana deney: VJM-GP ve VJM-GP+Cache
+
+- **Karşılaştırma kapsamı:** Mevcut sekiz yöntem korunur; VJM-GP ve
+  VJM-GP+Cache bağımsız yöntemler olarak eklenir, SHM+VJM hibriti eklenmez.
+  V2, 8 veri kümesi × 5 tohum × 11 yöntem = 440 koşudur. V1'in `results\`
+  çıktıları korunur; yeni çıktılar yalnız `results_v2\` altına yazılır.
+- **VJM entegrasyonu:** Pilotun vicinal kabulü ve `tau`/`mu` kuralı, O1/O2
+  amaçları, NSGA-II hayatta kalması, harici Pareto arşivi ve arşivden
+  `O1 + tau * O2` ile seçim `shm_gp\` içinde uygulanır. Tohuma bağlı vicinal
+  RNG'si evrim RNG'sinden ayrıdır. Bu, pilotin ortak RNG akışından bilinçli
+  farktır ve mevcut sekiz yöntemin akışını değiştirmez.
+- **Ortak temsil farkları:** Pilot/tez tercihlerinin yerine ana deneyin
+  fonksiyon kümesi, 0–6 başlangıç derinliği, sabit 10 ağaç, azami derinlik
+  10 ve Ridge alpha kümesi `[0.1, 1.0, 10.0]` kullanılır. Bu ayarlar VJM ve
+  diğer GP yöntemlerinde ortaktır.
+- **Hayatta kalma farkı:** Pilotin iki eliti yerine 200 ebeveyn ve 200 yavru
+  arasında NSGA-II, harici Pareto arşivi ve tau-ağırlıklı nihai seçim
+  kullanılır. VJM'ye yapay iki elit eklenmez; ortak varyasyon ve popülasyon
+  bütçesi korunur.
+- **Önbellek ve süre:** 2048 girdili birey LRU'su tüm GP yöntemlerinde
+  korunur. Yalnız VJM-GP+Cache ayrıca koşu kapsamında en çok 32768 ağaç
+  değerlendirme çifti tutan LRU kullanır; VJM-GP'de ağaç cache'i kapalıdır.
+  Tek seferlik vicinal hazırlama süresi her iki VJM `time_s` değerine eklenir.
+  Ağaç cache isabet oranı ve VJM-GP'ye göre hızlanma kaydedilir.
+- **Fonksiyonel karmaşıklık:** V1'in yalnız GP yöntemlerine uygulanan
+  keşifsel Jensen incelemesinden farklı olarak V2, 11 yöntemin nihai modelleri
+  için aynı vicinal noktalar üzerinde ortak Jensen açığını hesaplar. Eğitimde
+  fit edilmiş ölçekleyici ve Ridge katsayıları sabit, tahminler standart
+  hedef ölçeğinde ve kırpmasızdır.

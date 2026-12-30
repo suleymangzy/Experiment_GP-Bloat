@@ -1,18 +1,18 @@
-# SHM-GP karşılaştırma deneyi
+# SHM-GP ve VJM-GP karşılaştırma deneyi
 
-Bu depo, az eğitim örnekli koşullarda SHM-GP ile yedi bloat kontrol yöntemini
-karşılaştırır. RidgeCV ayrı bir referanstır. Deney ve keşifsel analiz planı
-`docs\PROTOCOL.md`, uygulama seçimleri `docs\DEVIATIONS.md` içindedir.
+Bu depo, az eğitim örnekli koşullarda sekiz mevcut GP yöntemini, VJM-GP'nin
+önbelleksiz ve ağaç önbellekli sürümlerini ve RidgeCV'yi karşılaştırır.
+Güncel deney 8 veri kümesi, 5 tohum ve 11 yöntemle 440 koşudan oluşur.
+Deney planı `docs\PROTOCOL.md`, uygulama seçimleri `docs\DEVIATIONS.md`
+içindedir.
 
-## Ana deney sonuçları
+## Önceki deney sonuçları
 
-320 GP ve 40 RidgeCV koşusu tamamlanmıştır. Bulgular, doğrulama ve
-sınırlılıklar [REPORT.md](REPORT.md) içindedir. SHM-GP'nin boyutu küçültürken
-genellemeyi koruduğu hipotezi bu deneyde desteklenmemiştir.
+`results\` ve [REPORT.md](REPORT.md), önceki 8 GP yöntemi ve RidgeCV ile
+tamamlanan 360 koşunun tarihsel sonuçlarıdır; yeni deney bunları değiştirmez.
 
-Yedi özet tablo `results\tables\`, üç şekil `results\figures\` dizinindedir.
-Yayımlanan türetilmiş çıktılar Git'te bulunur; ham sonuçlar ve günlükler
-Git'e eklenmez.
+Yeni 440 koşunun çıktıları yalnızca `results_v2\` altına yazılır. Bu sürümün
+sonuçları üretilip doğrulandıktan sonra `results_v2\REPORT_V2.md` oluşturulur.
 
 ## Kurulum ve test
 
@@ -24,22 +24,12 @@ py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
 ```
 
-Pilotla sekiz veri kümesi ve beş tohumun eşitliğini sınamak için pilot deposunu
-ayrı bir dizine alıp aşağıdaki sabit commit'e geçin:
-
-```powershell
-git clone https://github.com/suleymangzy/vjm-gp-pilot.git "$env:TEMP\vjm-pilot-reference"
-git -C "$env:TEMP\vjm-pilot-reference" checkout --detach a61f9f6761acc51781b513010abe5a512cd19b76
-$env:VJM_PILOT_REFERENCE = "$env:TEMP\vjm-pilot-reference"
-.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_data.py"
-```
-
-Bu değişken olmadan pilotla karşılaştırma testi atlanır; diğer testler çalışır.
-Karşılaştırma testi veri kümelerini ağdan indirir.
+VJM-GP bileşenleri `shm_gp\` içinde uygulanır; çalışma sırasında pilot deposu
+çağrılmaz.
 
 ## Deneyi çalıştırma
 
-Analiz planı commit edildikten ve süre ölçümü onaylandıktan sonra:
+V2 analiz planı commit edildikten ve duman testi onaylandıktan sonra:
 
 ```powershell
 .\.venv\Scripts\python.exe -m shm_gp.runner --workers 1
@@ -49,17 +39,15 @@ Analiz planı commit edildikten ve süre ölçümü onaylandıktan sonra:
 Koşucu eksik koşuları checkpoint'ten sürdürür; hata günlüklerini korur.
 `--workers` süreç sayısı süre ve bellek ön ölçümüne göre seçilmelidir.
 Analiz eksik koşularda durur. Ham veriler ve koşu sonuçları Git'e eklenmez.
-Analiz komutu ayrıca `results\raw\runs.csv` dosyasını yeniden yazar.
-Tam yerel ham sonuçlar ve bu dosya mevcutken şekilleri yeniden üretmek için:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\make_figures.py
-```
+Analiz çıktıları, `results_v2\raw\runs.csv`, `results_v2\tables\` ve
+`results_v2\REPORT_V2.md` altındadır. Eski şekil üretim betiği kullanılmaz;
+`results\` bu deney boyunca salt okunur kalır.
 
 ## Dizinler
 
 - `shm_gp\`: veri, GP, koşu ve analiz kodu.
 - `tests\`: birim ve entegrasyon testleri.
 - `configs\`: mevcut yapılandırma.
-- `results\`: oluşturulacak ham sonuçlar, tablolar, şekiller ve günlükler.
+- `results\`: önceki deneyin salt okunur sonuç arşivi.
+- `results_v2\`: yeni 440 koşu, tablolar ve günlükler.
 - `docs\`: protokol durumu ve tezden sapmalar. Yerel tez PDF'i Git dışında kalır.

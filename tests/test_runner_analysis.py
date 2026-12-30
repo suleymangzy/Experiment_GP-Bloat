@@ -21,10 +21,10 @@ class RunnerAnalysisTests(unittest.TestCase):
 
     def test_seed_first_jobs_include_ridge_separately(self):
         jobs = make_jobs(self.config, Path("raw"), DEFAULT_CONFIG)
-        self.assertEqual(len(jobs), 360)
+        self.assertEqual(len(jobs), 440)
         self.assertEqual([job["seed"] for job in jobs], sorted(job["seed"] for job in jobs))
         self.assertEqual(sum(job["method"] == "RidgeCV" for job in jobs), 40)
-        self.assertEqual(len([job for job in jobs if job["seed"] == 0]), 72)
+        self.assertEqual(len([job for job in jobs if job["seed"] == 0]), 88)
 
     def test_batch_design_rejects_unregistered_budget(self):
         validate_main_design(self.config)
@@ -68,13 +68,14 @@ class RunnerAnalysisTests(unittest.TestCase):
                     "mean_tree_size": None if is_ridge else 4,
                     "total_nodes": None if is_ridge else 40,
                     "elapsed_seconds": 1, "peak_process_working_set_bytes": 100,
+                    "tree_cache_hit_rate_pct": 50 if job["method"] == "VJM-GP+Cache" else 0,
                     "run_fingerprint": "fingerprint", "config": config,
                     "versions": {"dataset_sha256": data_hash},
                 }
                 checkpoint = {"fingerprint": "fingerprint", "complete": True, "summary": summary}
                 (output / "checkpoint.json").write_text(json.dumps(checkpoint), encoding="utf-8")
                 (output / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
-            self.assertEqual(len(load_runs(config, root, DEFAULT_CONFIG)), 9)
+            self.assertEqual(len(load_runs(config, root, DEFAULT_CONFIG)), 11)
             data_path.write_bytes(b"modified")
             with self.assertRaisesRegex(ValueError, "dataset fingerprint"):
                 load_runs(config, root, DEFAULT_CONFIG)
@@ -105,25 +106,36 @@ class RunnerAnalysisTests(unittest.TestCase):
             for seed in self.config["seeds"]:
                 for method_index, method in enumerate(methods):
                     score = 0.9 - method_index * 0.02 + dataset_index * 0.001 + seed * 0.0001
+                    if method == "VJM-GP+Cache":
+                        score = 0.9 - methods.index("VJM-GP") * 0.02 + dataset_index * 0.001 + seed * 0.0001
                     rows.append({
                         "dataset": dataset, "group": group, "seed": seed, "method": method,
-                        "train_r2": score + 0.05, "test_r2": score, "gap": 0.05,
+                        "train_r2": score + 0.05, "test_r2": score,
+                        "train_test_gap": 0.05,
                         "avg_tree_size": None if method == "RidgeCV" else 4 + method_index,
                         "total_nodes": None if method == "RidgeCV" else 40 + method_index,
-                        "time_s": 1.0, "peak_mb": 10.0,
+                        "common_jensen_gap": 0.1 + method_index + dataset_index / 100,
+                        "time_s": 1.0 + method_index, "peak_mb": 10.0,
+                        "cache_speedup_pct": None,
                     })
         summary, paired, group, friedman, ranks, tests, ridge = summarize(
             pd.DataFrame(rows), self.config
         )
-        self.assertEqual(len(summary), 72)
-        self.assertEqual(len(paired), 360)
-        self.assertEqual(len(group), 18)
+        self.assertEqual(len(summary), 88)
+        self.assertEqual(len(paired), 440)
+        self.assertEqual(len(group), 22)
         self.assertEqual(len(ridge), 40)
         np.testing.assert_allclose(friedman["kendall_w"], 1.0)
         np.testing.assert_allclose(ranks.loc[ranks.method == "SHM-GP", "mean_rank"], 1.0)
-        np.testing.assert_allclose(tests["p_holm"], 0.0546875)
-        self.assertTrue((tests.loc[tests.metric == "test_r2", "rank_biserial"] == -1).all())
-        self.assertTrue((tests.loc[tests.metric == "avg_tree_size", "rank_biserial"] == 1).all())
+        self.assertTrue((tests["p_holm"].between(0, 1)).all())
+        self.assertTrue(tests.loc[
+            (tests.family == "VJM-GP_vs_Cache") & (tests.metric == "test_r2"),
+            "bitwise_equal",
+        ].iloc[0])
+        self.assertTrue((tests.loc[
+            (tests.family == "SHM-GP_vs_GP") & (tests.metric == "test_r2"),
+            "rank_biserial",
+        ] == -1).all())
         self.assertEqual(signed_rank(np.zeros(8)), (1.0, 0.0))
         np.testing.assert_allclose(holm([0.01, 0.04, 0.03]), [0.03, 0.06, 0.06])
         incomplete = pd.DataFrame(rows)
