@@ -79,3 +79,48 @@ tanımlanır; eşdeğerlik sonucu çıkarılmaz. İstatistiksel sonuçlar keşif
 Eksik veya başarısız koşular tam analiz üretmez. Veri kümesi, tohum, yöntem,
 ayar ve ölçütler sonuçlara bakılarak değiştirilmez. Ham veriler, tablolar,
 günlükler ve son rapor `results_v2\` altındadır.
+
+## Sonradan eklenen değişiklikler
+
+Bu bölüm, V2 sonuçları görüldükten sonra analiz ve raporlama eksiklerini
+gidermek için eklenmiştir. Aşağıdaki değişiklikler deney koşularını, ham
+sonuçları veya model seçimini değiştirmez; doğrulayıcı analiz ve raporlama
+kurallarını önceden kaydedilmiş deneyden ayrı, keşifsel düzeltmeler olarak
+tanımlar.
+
+- `VJM-GP+Cache` ve `VJM-GP` aynı modeli ve test R² değerlerini ürettiğinden,
+  model performansı, eğitim-test farkı, ağaç boyutu ve Jensen sırası ile
+  Friedman ve Wilcoxon-Holm hesaplarında yalnızca `VJM-GP` sayılır. 40
+  eşleşmedeki test R² eşitliği ayrıca doğrulanır. Süre ve bellek analizlerinde
+  iki yöntem de tutulur; böylece önbellek maliyetinin karşılaştırması korunur.
+  VJM-GP karşılaştırma ailesi diğer sekiz GP yöntemi ve `RidgeCV`'yi kapsar;
+  ağaç boyutu için `RidgeCV` kapsam dışıdır. `SHM-GP` ailesi önbellekli kopyayı
+  içermez. Bu düzeltme, aynı modeli iki bağımsız yöntemmiş gibi saymanın
+  istatistiksel sıralamaları ve testleri etkilemesini önlemek için yapılır.
+- `peak_mb` için betimsel özetler, sıralamalar ve eşleşmiş
+  `VJM-GP`–`VJM-GP+Cache` karşılaştırması raporlanır. Süre azalması yüzdesi
+  `100 * (1 - t_cache / t_vjm)`, hız oranı ise `t_vjm / t_cache` olarak ayrı
+  gösterilir; bu farklı nicelikler aynı “hızlanma” etiketiyle sunulmaz.
+  Pilot süreleri ana deney süreleriyle birleştirilmez.
+- Bağımsız Jensen analizi her küme/tohumda dış eğitim girdilerinden,
+  `default_rng(12345 + seed)` ile üretilen ortak, etiket ve test verisinden
+  bağımsız mixup noktalarını kullanır. Her örneğin 10 karesel farkının
+  maksimumu alınır ve bu değer örnekler üzerinden ortalanır. Tahminler
+  kırpılmaz ve eğitim hedefinin `ddof=0` standart sapmasıyla ölçeklenir.
+  Yeniden kurulan her modelin train ve test R² değerleri kayıtlı değerlerle
+  `1e-10` mutlak tolerans içinde uyuşmalıdır. Bu ölçüm, VJM-GP'nin kendi
+  optimizasyon noktalarıyla ortak Jensen ölçümüne olan bağımlılığı incelemek
+  için eklenir; önceden belirlenmiş ortak Jensen sonucunun yerine geçmez.
+- Mevcut yöntemlerin RNG ve sonuç gerileme testinde kayan nokta değerleri
+  `atol=1e-12, rtol=0` ile karşılaştırılır; seçilmiş ağaçlar ve sayaçlar
+  birebir aynı kalır. Ayrıca kopya yöntemin performans istatistiklerinden
+  çıkarılması, Holm düzeltmesi için elle hesaplanmış örnek ve bağımsız
+  Jensen'in determinizmi/test verisinden etkilenmemesi sınanır.
+- Düzeltilmiş analiz, tablo, şekil ve rapor çıktıları `results_v2_1\` altına
+  yazılır; mevcut `results_v2\` tabloları ve raporu korunur. Yeni rapor tek
+  tabloda 11 yöntemi, küme bazında SHM-GP/VJM-GP karşılaştırmasını ve istenen
+  şekilleri sunar. Hipotezlerin sonuçlar görüldükten sonra kurulduğu,
+  doğrusal olmayan kümelerin pilot taramasıyla seçildiği, ablasyon ve hibrit
+  yöntem olmadığı ve sekiz kümeyle istatistiksel gücün düşük olduğu açıkça
+  belirtilir. Rapor nedensel kanıt veya Jensen açığının kapandığı iddiasında
+  bulunmaz.
