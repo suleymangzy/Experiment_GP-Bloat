@@ -124,3 +124,12 @@ tanımlar.
   yöntem olmadığı ve sekiz kümeyle istatistiksel gücün düşük olduğu açıkça
   belirtilir. Rapor nedensel kanıt veya Jensen açığının kapandığı iddiasında
   bulunmaz.
+- Sonraki rapor düzeltmesinde `VJM-GP`–`VJM-GP+Cache` süre ve tepe bellek
+  Wilcoxon testleri, tohumların veri kümesi içi medyanları üzerinden sekiz
+  eşleşmeyle yapılır. 40 koşuluk eşleşmeler yalnızca betimsel süre/bellek
+  karşılaştırmalarında kullanılır; test R² bit-eşitliği 40 koşunun tamamında
+  ayrıca doğrulanır.
+- `SHM-GP`–`VJM-GP` için test R², eğitim-test farkı, ağaç boyutu, ortak Jensen
+  ve bağımsız Jensen Wilcoxon sonuçları ham p ve Holm p değerleriyle raporlanır.
+  Her ölçütte Holm ailesi, `SHM-GP`'nin diğer sekiz farklı GP yöntemiyle
+  karşılaştırmalarından oluşur; `VJM-GP+Cache` bu aileye alınmaz.
