@@ -4,6 +4,12 @@ Bu analiz ana deney sonuçlarını değiştirmez ve evrimi yeniden çalıştırm
 Yalnız sekiz GP yönteminin 320 son modeli incelenir; RidgeCV dahil değildir.
 Analiz tanımı hesaplamadan önce commit edilir.
 
+İlk deneyin ham koşuları `results/raw/` altında yalnız yerel olarak bulunur ve
+Git'te izlenmez. Bu nedenle temiz bir klonda analiz girdisi yoktur; burada
+listelenen sonuçlar yeniden hesaplanmış değil, arşivlenmiş keşifsel çıktılardır.
+Bu aracın varsayılan girdisi `results/raw/`, çıktısı
+`results/jensen_posthoc/` konumudur.
+
 ## Kaynak ve ölçü
 
 Pilot: [a61f9f6761acc51781b513010abe5a512cd19b76](https://github.com/suleymangzy/vjm-gp-pilot/tree/a61f9f6761acc51781b513010abe5a512cd19b76).
@@ -41,5 +47,5 @@ Her eğitim örneği için on karışımın karesel Jensen farkının maksimumu 
   Küçük Jensen ve eğitim-test farkı, büyük test R² daha iyi sıradadır;
   eşitliklerde ortalama sıra kullanılır.
 
-Çalıştırma: `.\.venv\Scripts\python.exe -m shm_gp.jensen_analysis`.
+Çalıştırma: `.\.venv\Scripts\python.exe -m gpfc.analysis.jensen_posthoc`.
 Çıktılar: `runs.csv`, `correlations.csv`, `method_ranks.csv`.

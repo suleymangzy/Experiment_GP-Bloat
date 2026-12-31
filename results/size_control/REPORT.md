@@ -11,8 +11,8 @@ bulunmaması eşdeğerlik veya genellemenin korunduğu anlamına gelmez.
 
 ## Tasarım ve doğrulama
 
-Önceden kaydedilmiş [protokol](docs/PROTOCOL.md) ve
-[uygulama seçimleri](docs/DEVIATIONS.md) geçerlidir. Sekiz veri kümesi,
+Önceden kaydedilmiş [protokol](../../docs/PROTOCOL.md) ve
+[uygulama seçimleri](../../docs/DEVIATIONS.md) geçerlidir. Sekiz veri kümesi,
 beş tohum ve sekiz GP yöntemiyle **320 GP**, aynı bölmelerde ayrı bir referans
 olarak **40 RidgeCV** koşusu tamamlanmıştır. GP'de 200 birey ve 100 yavru
 üretim turu kullanılmış, nesil 0–100 değerlendirilmiştir.
@@ -79,25 +79,25 @@ Friedman sonuçları keşifseldir; çoklu karşılaştırma, küçük örneklem 
 eşdeğerlik testi yapılmaması güçlü genelleme iddialarını sınırlar. Test
 R² tahminleri eğitim hedef aralığına kırpılmıştır. Düğüm sayısı işlevsel
 karmaşıklıkla aynı değildir; çalışma süresi ve tepe bellek ölçümlerinin
-tanımları [sapmalar belgesindedir](docs/DEVIATIONS.md).
+tanımları [sapmalar belgesindedir](../../docs/DEVIATIONS.md).
 
 ## Tablolar ve şekiller
 
-- [Küme ve yöntem özetleri](results/tables/dataset_summary.csv):
+- [Küme ve yöntem özetleri](tables/dataset_summary.csv):
   bütün ölçütler için beş tohumun medyanı, en küçüğü ve en büyüğü.
-- [Eşleştirilmiş farklar](results/tables/paired_differences.csv) ve
-  [RidgeCV karşılaştırması](results/tables/ridge_comparison.csv):
+- [Eşleştirilmiş farklar](tables/paired_differences.csv) ve
+  [RidgeCV karşılaştırması](tables/ridge_comparison.csv):
   aynı küme ve tohumda yöntem eksi SHM-GP.
-- [Grup betimlemeleri](results/tables/group_descriptive.csv),
-  [Friedman](results/tables/friedman.csv),
-  [ortalama sıralar](results/tables/ranks.csv) ve
-  [Wilcoxon–Holm](results/tables/wilcoxon_holm.csv).
+- [Grup betimlemeleri](tables/group_descriptive.csv),
+  [Friedman](tables/friedman.csv),
+  [ortalama sıralar](tables/ranks.csv) ve
+  [Wilcoxon–Holm](tables/wilcoxon_holm.csv).
 
 İlk iki şekilde seçilen modeller, son şekilde ise her neslin popülasyonundaki
 ortalama ağaç boyutlarının tohum medyanları gösterilir.
 
-![Test R² medyanları ve tohum aralıkları](results/figures/test_r2.png)
+![Test R² medyanları ve tohum aralıkları](figures/test_r2.png)
 
-![Ağaç boyutu ve test R²](results/figures/size_vs_test_r2.png)
+![Ağaç boyutu ve test R²](figures/size_vs_test_r2.png)
 
-![Nesillere göre popülasyon ağaç boyutu](results/figures/tree_size_by_generation.png)
+![Nesillere göre popülasyon ağaç boyutu](figures/tree_size_by_generation.png)

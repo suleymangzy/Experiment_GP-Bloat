@@ -2,7 +2,7 @@
 
 Tamamlanan koşu sayısı: **440**; yöntem sayısı: **11**.
 
-Aşağıdaki değerler veri kümesi içindeki tohum medyanlarının yöntemler üzerinden ortalamasıdır; ham koşu sonuçları `raw/runs.csv` içindedir.
+Aşağıdaki değerler veri kümesi içindeki tohum medyanlarının yöntemler üzerinden ortalamasıdır; ham koşu sonuçları `../raw/runs.csv` içindedir.
 
 | Yöntem | Test R² | Eğitim-test farkı | Ortak Jensen açığı | Süre (s) |
 |---|---:|---:|---:|---:|

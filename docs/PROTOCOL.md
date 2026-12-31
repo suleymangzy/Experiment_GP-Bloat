@@ -1,12 +1,13 @@
 # Ana deney protokolü (V2)
 
 Bu protokol yeni ana deney için sonuçlar incelenmeden önce sabitlenir. Önceki
-8 GP yöntemli deneyin tarihsel çıktıları `results\` ve `REPORT.md` içinde
-kalır; V2 koşuları yalnızca `results_v2\` altına yazılır.
+8 GP yöntemli deneyin tarihsel çıktıları `results\size_control\` ve
+`results\size_control\REPORT.md` içinde kalır; V2 koşuları
+`results\vjm_comparison\` altına yazılır.
 
 ## Tasarım ve ortak GP bütçesi
 
-`configs\experiment.yaml` içindeki sekiz PMLB veri kümesi, tohumlar `0–4` ve
+`configs\main.yaml` içindeki sekiz PMLB veri kümesi, tohumlar `0–4` ve
 11 yöntem 440 koşu oluşturur: `SHM-GP`, `DepthLimit`, `DTS`, `Tarpeian`, `PAP`,
 `alpha-MOGP`, `TS-S`, `DSA`, `VJM-GP`, `VJM-GP+Cache` ve doğrusal referans
 `RidgeCV`. Hibrit SHM+VJM yöntemi yoktur.
@@ -78,7 +79,7 @@ tanımlanır; eşdeğerlik sonucu çıkarılmaz. İstatistiksel sonuçlar keşif
 
 Eksik veya başarısız koşular tam analiz üretmez. Veri kümesi, tohum, yöntem,
 ayar ve ölçütler sonuçlara bakılarak değiştirilmez. Ham veriler, tablolar,
-günlükler ve son rapor `results_v2\` altındadır.
+günlükler ve son rapor `results\vjm_comparison\` altındadır.
 
 ## Sonradan eklenen değişiklikler
 
@@ -116,8 +117,9 @@ tanımlar.
   birebir aynı kalır. Ayrıca kopya yöntemin performans istatistiklerinden
   çıkarılması, Holm düzeltmesi için elle hesaplanmış örnek ve bağımsız
   Jensen'in determinizmi/test verisinden etkilenmemesi sınanır.
-- Düzeltilmiş analiz, tablo, şekil ve rapor çıktıları `results_v2_1\` altına
-  yazılır; mevcut `results_v2\` tabloları ve raporu korunur. Yeni rapor tek
+- Düzeltilmiş analiz, tablo, şekil ve rapor çıktıları
+  `results\vjm_comparison\` altına yazılır; V2 ham koşuları korunur, önceki
+  tablolar ve rapor `results\vjm_comparison\original_tables\` altındadır. Yeni rapor tek
   tabloda 11 yöntemi, küme bazında SHM-GP/VJM-GP karşılaştırmasını ve istenen
   şekilleri sunar. Hipotezlerin sonuçlar görüldükten sonra kurulduğu,
   doğrusal olmayan kümelerin pilot taramasıyla seçildiği, ablasyon ve hibrit

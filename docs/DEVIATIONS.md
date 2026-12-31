@@ -256,7 +256,7 @@ SR-Forest makalesidir.
   `lexicase.mad_scope: candidates`, güncel EvolutionaryForest'ın kalan
   adaylardan MAD hesaplama davranışını seçer. Her durumda sonlu negatif
   olmayan hata vektörleri gerekir.
-- **Pilot:** `shm_gp.pilot` yalnızca küçük entegrasyon denemesi içindir;
+- **Pilot:** `gpfc.experiment.pilot` yalnızca küçük entegrasyon denemesi içindir;
   GSG, diğer yöntemler, checkpoint ve tam tez bütçesi henüz yoktur. 80:20
   bölünmüş test verisi yalnızca son model seçildikten sonra kullanılır.
 
@@ -292,15 +292,17 @@ SR-Forest makalesidir.
   korunur. Bu kod değişikliği güvenlik özeti doğrulaması nedeniyle eski kodla
   üretilen checkpoint'lerden yeni kodla devamı engeller; eski dosyalar
   değiştirilmez ve yeni ölçüm yeni bir denemede başlar.
+
 ## V2 ana deney: VJM-GP ve VJM-GP+Cache
 
 - **Karşılaştırma kapsamı:** Mevcut sekiz yöntem korunur; VJM-GP ve
   VJM-GP+Cache bağımsız yöntemler olarak eklenir, SHM+VJM hibriti eklenmez.
-  V2, 8 veri kümesi × 5 tohum × 11 yöntem = 440 koşudur. V1'in `results\`
-  çıktıları korunur; yeni çıktılar yalnız `results_v2\` altına yazılır.
+  V2, 8 veri kümesi × 5 tohum × 11 yöntem = 440 koşudur. V1'in
+  `results\size_control\` çıktıları korunur; yeni çıktılar yalnız
+  `results\vjm_comparison\` altına yazılır.
 - **VJM entegrasyonu:** Pilotun vicinal kabulü ve `tau`/`mu` kuralı, O1/O2
   amaçları, NSGA-II hayatta kalması, harici Pareto arşivi ve arşivden
-  `O1 + tau * O2` ile seçim `shm_gp\` içinde uygulanır. Tohuma bağlı vicinal
+  `O1 + tau * O2` ile seçim `gpfc\` içinde uygulanır. Tohuma bağlı vicinal
   RNG'si evrim RNG'sinden ayrıdır. Bu, pilotin ortak RNG akışından bilinçli
   farktır ve mevcut sekiz yöntemin akışını değiştirmez.
 - **Ortak temsil farkları:** Pilot/tez tercihlerinin yerine ana deneyin
@@ -321,3 +323,20 @@ SR-Forest makalesidir.
   için aynı vicinal noktalar üzerinde ortak Jensen açığını hesaplar. Eğitimde
   fit edilmiş ölçekleyici ve Ridge katsayıları sabit, tahminler standart
   hedef ölçeğinde ve kırpmasızdır.
+
+## İlk deneyin yerel ham verileri ve yeniden düzenleme
+
+İlk deneyin ham koşu dosyaları `results/raw\`, yerel günlükleri
+`results/logs\` altındadır; bu dosyalar `.gitignore` nedeniyle depoda
+izlenmez. Mevcut çalışma kopyasında bulunan dosyalar depoya eklenmemiş,
+silinmemiş ve yeniden düzenleme sırasında yerinde bırakılmıştır. Temiz bir
+klonda bu ham veri ve günlükler bulunmaz; `results/size_control/raw\`
+işaretçisi ham veri içermez.
+
+İlk keşifsel Jensen analizi `gpfc.analysis.jensen_posthoc` kodunda eski
+`results/raw\` yolundan ham veriyi okur ve sonuçları
+`results/jensen_posthoc\` altına yazar. `scripts/monitor_size_control.ps1`
+da eski `results/raw\` ve `results/logs\` yollarını izler. Bu araçların temiz
+klonda yeniden çalıştırılması için ilk deneyin yerel ham verisinin ayrıca
+sağlanması gerekir. Bu veri, VJM karşılaştırmasının izlenen
+`results/vjm_comparison/raw\` verisiyle karıştırılmamalıdır.

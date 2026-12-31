@@ -1,73 +1,99 @@
-# SHM-GP ve VJM-GP karşılaştırma deneyi
+# Genetik programlama deneyleri: bloat ve VJM-GP
 
-Bu depo, az eğitim örnekli koşullarda sekiz mevcut GP yöntemini, VJM-GP'nin
-önbelleksiz ve ağaç önbellekli sürümlerini ve RidgeCV'yi karşılaştırır.
-Güncel deney 8 veri kümesi, 5 tohum ve 11 yöntemle 440 koşudan oluşur.
-Deney planı `docs\PROTOCOL.md`, uygulama seçimleri `docs\DEVIATIONS.md`
-içindedir.
+Bu depo, küçük eğitim örnekleriyle kurulan regresyon modellerinde ağaç
+büyüklüğünü sınırlama yöntemlerini ve vicinal Jensen modellemesi kullanan
+VJM-GP'yi karşılaştırır. Araştırma sorusu, VJM-GP'nin tahmin başarısı,
+genelleme farkı, ağaç boyutu ve Jensen açığı bakımından mevcut yöntemlerden
+nasıl ayrıştığı ve ağaç önbelleğinin çalışma zamanı/bellek ölçümleriyle nasıl
+ilişkili olduğudur. Bulgular keşifseldir; nedensel sonuç olarak yorumlanmaz.
+Protokol ve uygulama tercihleri [`docs/PROTOCOL.md`](docs/PROTOCOL.md) ile
+[`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) içindedir.
 
-## Önceki deney sonuçları
+## Deneyler ve güncel sonuçlar
 
-`results\` ve [REPORT.md](REPORT.md), önceki 8 GP yöntemi ve RidgeCV ile
-tamamlanan 360 koşunun tarihsel sonuçlarıdır; yeni deney bunları değiştirmez.
+| Deney | Tasarım | Sonuç konumu | Durum |
+|---|---|---|---|
+| İlk boyut-kontrol deneyi | 8 GP yöntemi ve RidgeCV; 8 küme × 5 tohum = 360 koşu | [`results/size_control/`](results/size_control/) | Tarihsel tablolar, şekiller ve rapor |
+| İlk Jensen incelemesi | İlk deneyin 8 GP yöntemi ve 320 model kontrol noktası | [`results/jensen_posthoc/`](results/jensen_posthoc/) | Keşifsel, yerel ham verilere bağlı |
+| VJM karşılaştırması | 11 yöntem; 8 küme × 5 tohum = 440 koşu | [`results/vjm_comparison/REPORT.md`](results/vjm_comparison/REPORT.md) | **Güncel analiz ve rapor** |
 
-Yeni 440 koşunun çıktıları yalnızca `results_v2\` altına yazılır. Bu sürümün
-sonuçları üretilip doğrulandıktan sonra `results_v2\REPORT_V2.md` oluşturulur.
-Sonuçlar görüldükten sonra yapılan analiz düzeltmeleri kaynak koşu dosyalarını
-değiştirmez; yeni tablolar, şekiller ve rapor `results_v2_1\` altında üretilir.
+VJM karşılaştırmasının güncel tabloları `results/vjm_comparison/tables/`,
+şekilleri `results/vjm_comparison/figures/` altındadır. V2 düzeltmeleri
+öncesindeki tablolar ve rapor `results/vjm_comparison/original_tables/`
+altında tarihsel kayıt olarak tutulur; güncel sonuç olarak kullanılmamalıdır.
+İlk deneyin raporu [`results/size_control/REPORT.md`](results/size_control/REPORT.md)
+altındadır.
 
-## Kurulum ve test
+## Dizin haritası
 
-Python 3.10 ile depo kökünde:
+- `gpfc/core/`: veri, ağaç, Ridge ve seçim altyapısı.
+- `gpfc/methods/`: boyut-kontrol yöntemleri, VJM-GP ve vicinal veri üretimi.
+- `gpfc/experiment/`: tek koşu, toplu çalıştırma, zamanlayıcı ve pilot uyumluluk kodu.
+- `gpfc/analysis/`: istatistik, ortak/bağımsız Jensen, şekiller ve ilk Jensen incelemesi.
+- `configs/main.yaml`: deney yapılandırması.
+- `scripts/`: deney çalıştırıcısı ve iki ayrı ilerleme monitörü.
+- `tests/`: kaynak paketlerini yansıtan birim ve entegrasyon testleri.
+- `results/size_control/`: ilk deneyin izlenen tabloları, şekilleri ve raporu.
+- `results/jensen_posthoc/`: ilk deney için izlenen keşifsel Jensen çıktıları.
+- `results/vjm_comparison/`: VJM ham koşu verisi ve güncel analiz çıktıları.
+- `docs/`: protokol, sapmalar, yapı haritası ve değişiklik günlüğü.
+
+İlk deneyin `results/raw/` ham verisi ve `results/logs/` günlükleri Git'te
+izlenmez; bunlar yalnızca mevcut yerel çalışma kopyasında bulunur.
+`results/size_control/raw/` işaretçisi ham veriyi içermez. Temiz bir klonda ilk
+deneyin ham koşuları bulunmayacağından `gpfc.analysis.jensen_posthoc` ve
+`scripts/monitor_size_control.ps1` bu yerel verilere erişmeden yeniden
+çalıştırılamaz. VJM karşılaştırmasının ham verisi ise
+`results/vjm_comparison/raw/` altındadır ve depoda izlenir.
+
+## Kurulum ve testler
+
+Python 3.10 ile depo kökünde PowerShell:
 
 ```powershell
 py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+git clone https://github.com/suleymangzy/vjm-gp-pilot.git ..\vjm-gp-pilot
+git -C ..\vjm-gp-pilot checkout --detach a61f9f6761acc51781b513010abe5a512cd19b76
+$env:VJM_PILOT_REFERENCE = (Resolve-Path ..\vjm-gp-pilot).Path
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
 ```
 
-VJM-GP bileşenleri `shm_gp\` içinde uygulanır; çalışma sırasında pilot deposu
-çağrılmaz.
+Pilot referansı yalnız regresyon testlerinde kullanılır; deney çalıştırıcısı
+çalışma sırasında pilot deposunu çağırmaz.
 
-## Deneyi çalıştırma
+## Yeniden üretme
 
-V2 analiz planı commit edildikten ve duman testi onaylandıktan sonra:
-
-```powershell
-.\.venv\Scripts\python.exe -m shm_gp.runner --workers 1
-.\.venv\Scripts\python.exe -m shm_gp.analysis
-```
-
-Koşucu eksik koşuları checkpoint'ten sürdürür; hata günlüklerini korur.
-`--workers` süreç sayısı süre ve bellek ön ölçümüne göre seçilmelidir.
-Analiz eksik koşularda durur. Ham veriler ve koşu sonuçları Git'e eklenmez.
-Analiz çıktıları, `results_v2\raw\runs.csv`, `results_v2\tables\` ve
-`results_v2\REPORT_V2.md` altındadır. Eski şekil üretim betiği kullanılmaz;
-`results\` bu deney boyunca salt okunur kalır.
-
-### V2.1 analizini yeniden üretme
-
-Deney yeniden koşturulmaz. Analiz, tamamlanmış `results_v2\raw\` koşularını
-okur ve tüm düzeltilmiş çıktıları ayrı `results_v2_1\` dizinine yazar:
+VJM deneyini yeni ve boş bir sonuç klasöründe çalıştırmak için, protokol
+değişikliklerinin commit edilmiş olduğundan emin olduktan sonra:
 
 ```powershell
-.\.venv\Scripts\python.exe -m shm_gp.analysis --results results_v2 --output results_v2_1
-.\.venv\Scripts\python.exe scripts\make_figures.py --results results_v2_1
+$results = Join-Path $env:TEMP "gp-bloat-vjm-reproduction"
+.\.venv\Scripts\python.exe -m gpfc.experiment.run_all --workers 1 --results $results
+.\.venv\Scripts\python.exe -m gpfc.analysis.statistics --results $results --output $results
+.\.venv\Scripts\python.exe -m gpfc.analysis.figures --results $results
 ```
 
-`results_v2_1\REPORT.md`, tablolar ve şekiller oluşturulur; `results_v2\`
-altındaki ham dosyalar, tablolar ve `REPORT_V2.md` korunur. Analiz/test
-değişikliklerini doğrulamak için:
+Klasör mevcut deney ham verisini içermemelidir. Bu komut tüm 440 koşuyu
+çalıştırır; bu yeniden düzenleme sırasında deney yeniden koşturulmadı. Kaynak
+dosyalarının ve yapılandırma yolunun yeniden adlandırılması koşu parmak izini
+değiştirir; eski V2 koşu kontrol noktaları yeni kodla parmak izi
+doğrulamasından geçmez; vicinal önbellek dosyalarının parmak izleri de yeni
+yol/kod düzeniyle eşleşmez. Doğrulama gevşetilmemiştir. Eski kaynak düzeni ve
+sonuçlarla birlikte `v2.1-original-layout` etiketi `b5725dc` commit'ini
+işaret eder; bu etiketin uzak depoda bulunması için ayrıca gönderilmesi gerekir.
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
-```
+## Sınırlılıklar
 
-## Dizinler
+Hipotez, aynı kümelerdeki önceki sonuçlar görüldükten sonra kuruldu; doğrusal
+olmayan kümeler pilotta taramayla seçildi. Ablasyon olmadığı için gözlenen
+farklar Jensen terimine bağlanamaz. SHM+VJM hibrit yöntemi sınanmadı. Sekiz
+veri kümesi istatistiksel güç açısından sınırlıdır; sonuçlar keşifseldir ve
+“kanıtlandı” ya da “açığı kapattı” gibi nedensel ifadeleri desteklemez.
 
-- `shm_gp\`: veri, GP, koşu ve analiz kodu.
-- `tests\`: birim ve entegrasyon testleri.
-- `configs\`: mevcut yapılandırma.
-- `results\`: önceki deneyin salt okunur sonuç arşivi.
-- `results_v2\`: yeni 440 koşu, tablolar ve günlükler.
-- `docs\`: protokol durumu ve tezden sapmalar. Yerel tez PDF'i Git dışında kalır.
+## Eski düzen ve parmak izleri
+
+`v2.1-original-layout` etiketi, dosya düzenlemesi öncesindeki duruma erişim
+sağlar. Yeniden adlandırma eski koşu parmak izlerini yeni kodla geçerli
+kılmaz; tarihsel koşuları doğrulamak veya sürdürmek için etiketteki kod
+kullanılmalıdır. PDF tez dosyaları depoya eklenmez.
