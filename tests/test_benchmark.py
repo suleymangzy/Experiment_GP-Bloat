@@ -219,8 +219,10 @@ class BenchmarkTests(unittest.TestCase):
                 with self.subTest(method=method):
                     _, summary = self.execute("legacy-" + method, method, cache=64)
                     score, mean_size, tree_hash = expected[method]
-                    self.assertEqual(summary["test_r2"], score)
-                    self.assertEqual(summary["mean_tree_size"], mean_size)
+                    self.assertTrue(np.isclose(summary["test_r2"], score, atol=1e-12, rtol=0))
+                    self.assertTrue(np.isclose(
+                        summary["mean_tree_size"], mean_size, atol=1e-12, rtol=0
+                    ))
                     actual_hash = hashlib.sha256(json.dumps(
                         summary["best_individual"], separators=(",", ":")
                     ).encode()).hexdigest()

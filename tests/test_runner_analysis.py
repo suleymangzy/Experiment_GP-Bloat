@@ -9,7 +9,9 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from shm_gp.analysis import holm, load_runs, signed_rank, summarize
+from shm_gp.analysis import (
+    _append_cache_metrics, holm, load_runs, render_report, signed_rank, summarize,
+)
 from shm_gp.runner import (DEFAULT_CONFIG, cache_dataset, datasets, load_config, make_jobs,
                            run_worker, validate_main_design)
 from shm_gp.scheduler import run_batch
@@ -18,6 +20,37 @@ from shm_gp.scheduler import run_batch
 class RunnerAnalysisTests(unittest.TestCase):
     def setUp(self):
         self.config = load_config(DEFAULT_CONFIG)
+
+    def analysis_rows(self):
+        rows = []
+        methods = self.config["methods"] + ["RidgeCV"]
+        for dataset_index, (dataset, group) in enumerate(datasets(self.config)):
+            for seed in self.config["seeds"]:
+                for method_index, method in enumerate(methods):
+                    score = 0.9 - method_index * 0.02 + dataset_index * 0.001 + seed * 0.0001
+                    if method == "VJM-GP+Cache":
+                        score = (
+                            0.9 - methods.index("VJM-GP") * 0.02
+                            + dataset_index * 0.001 + seed * 0.0001
+                        )
+                    metric_index = methods.index("VJM-GP") if method == "VJM-GP+Cache" else method_index
+                    gap = 0.05 + metric_index * 0.001
+                    rows.append({
+                        "dataset": dataset, "group": group, "seed": seed, "method": method,
+                        "train_r2": score + gap, "test_r2": score,
+                        "train_test_gap": gap,
+                        "avg_tree_size": None if method == "RidgeCV" else 4 + metric_index,
+                        "total_nodes": None if method == "RidgeCV" else 40 + metric_index,
+                        "common_jensen_gap": 0.1 + metric_index + dataset_index / 100,
+                        "independent_jensen_gap": (
+                            np.nan if method == "VJM-GP+Cache"
+                            else 0.2 + method_index + dataset_index / 100
+                        ),
+                        "time_s": 1.0 + method_index, "peak_mb": 10.0 + method_index,
+                        "cache_time_reduction_pct": None,
+                        "cache_speed_ratio": None,
+                    })
+        return pd.DataFrame(rows)
 
     def test_seed_first_jobs_include_ridge_separately(self):
         jobs = make_jobs(self.config, Path("raw"), DEFAULT_CONFIG)
@@ -100,26 +133,9 @@ class RunnerAnalysisTests(unittest.TestCase):
                 run_worker("547_no2", "RidgeCV", 0, DEFAULT_CONFIG, data_dir, output)
 
     def test_exploratory_statistics_and_holm_minimum(self):
-        rows = []
-        methods = self.config["methods"] + ["RidgeCV"]
-        for dataset_index, (dataset, group) in enumerate(datasets(self.config)):
-            for seed in self.config["seeds"]:
-                for method_index, method in enumerate(methods):
-                    score = 0.9 - method_index * 0.02 + dataset_index * 0.001 + seed * 0.0001
-                    if method == "VJM-GP+Cache":
-                        score = 0.9 - methods.index("VJM-GP") * 0.02 + dataset_index * 0.001 + seed * 0.0001
-                    rows.append({
-                        "dataset": dataset, "group": group, "seed": seed, "method": method,
-                        "train_r2": score + 0.05, "test_r2": score,
-                        "train_test_gap": 0.05,
-                        "avg_tree_size": None if method == "RidgeCV" else 4 + method_index,
-                        "total_nodes": None if method == "RidgeCV" else 40 + method_index,
-                        "common_jensen_gap": 0.1 + method_index + dataset_index / 100,
-                        "time_s": 1.0 + method_index, "peak_mb": 10.0,
-                        "cache_speedup_pct": None,
-                    })
+        rows = self.analysis_rows()
         summary, paired, group, friedman, ranks, tests, ridge = summarize(
-            pd.DataFrame(rows), self.config
+            rows, self.config
         )
         self.assertEqual(len(summary), 88)
         self.assertEqual(len(paired), 440)
@@ -127,7 +143,7 @@ class RunnerAnalysisTests(unittest.TestCase):
         self.assertEqual(len(ridge), 40)
         np.testing.assert_allclose(friedman["kendall_w"], 1.0)
         np.testing.assert_allclose(ranks.loc[ranks.method == "SHM-GP", "mean_rank"], 1.0)
-        self.assertTrue((tests["p_holm"].between(0, 1)).all())
+        self.assertTrue(tests.loc[tests["p_holm"].notna(), "p_holm"].between(0, 1).all())
         self.assertTrue(tests.loc[
             (tests.family == "VJM-GP_vs_Cache") & (tests.metric == "test_r2"),
             "bitwise_equal",
@@ -138,17 +154,72 @@ class RunnerAnalysisTests(unittest.TestCase):
         ] == -1).all())
         self.assertEqual(signed_rank(np.zeros(8)), (1.0, 0.0))
         np.testing.assert_allclose(holm([0.01, 0.04, 0.03]), [0.03, 0.06, 0.06])
-        incomplete = pd.DataFrame(rows)
+        incomplete = rows.copy()
         incomplete = incomplete[incomplete.dataset != datasets(self.config)[0][0]]
         with self.assertRaisesRegex(ValueError, "all seeds"):
             summarize(incomplete, self.config)
-        tied = pd.DataFrame(rows)
+        tied = rows.copy()
         tied.loc[tied.method != "RidgeCV", "avg_tree_size"] = 4
         _, _, _, tied_friedman, _, tied_tests, _ = summarize(tied, self.config)
         size_friedman = tied_friedman[tied_friedman.metric == "avg_tree_size"].iloc[0]
         self.assertEqual(size_friedman["status"], "undefined_all_tied")
         self.assertTrue(pd.isna(size_friedman["p_value"]))
         self.assertTrue((tied_tests.loc[tied_tests.metric == "avg_tree_size", "p_holm"] == 1).all())
+
+    def test_cache_duplicate_is_excluded_from_performance_statistics(self):
+        summary, _, _, friedman, ranks, tests, _ = summarize(
+            self.analysis_rows(), self.config
+        )
+        for metric in (
+                "test_r2", "train_test_gap", "avg_tree_size",
+                "common_jensen_gap", "independent_jensen_gap"):
+            self.assertNotIn("VJM-GP+Cache", set(ranks.loc[
+                ranks["metric"] == metric, "method"
+            ]))
+            row = friedman.loc[friedman["metric"] == metric].iloc[0]
+            self.assertEqual(row["methods"], 9)
+        self.assertIn("VJM-GP+Cache", set(ranks.loc[
+            ranks["metric"] == "time_s", "method"
+        ]))
+        self.assertIn("VJM-GP+Cache", set(ranks.loc[
+            ranks["metric"] == "peak_mb", "method"
+        ]))
+        vjm_family = tests[tests["family"] == "VJM-GP_vs_others"]
+        self.assertNotIn("VJM-GP+Cache", set(vjm_family["comparator"]))
+        self.assertEqual(len(vjm_family[vjm_family["metric"] == "test_r2"]), 9)
+        cache_tests = tests[tests["family"] == "VJM-GP_vs_Cache"]
+        self.assertEqual(set(cache_tests["metric"]), {"test_r2", "time_s", "peak_mb"})
+        self.assertTrue((cache_tests["n_pairs"] == 40).all())
+        self.assertEqual(len(summary), 88)
+
+    def test_holm_matches_manual_step_down_adjustment(self):
+        self.assertEqual(holm([0.01, 0.04, 0.03]).tolist(), [0.03, 0.06, 0.06])
+
+    def test_cache_time_reduction_and_speed_ratio_are_distinct(self):
+        rows = _append_cache_metrics(self.analysis_rows())
+        pair = rows[rows["method"].isin(["VJM-GP", "VJM-GP+Cache"])]
+        wide = pair.pivot(index=["dataset", "seed"], columns="method", values="time_s")
+        cached = rows[rows["method"] == "VJM-GP+Cache"].iloc[0]
+        key = (cached["dataset"], cached["seed"])
+        self.assertAlmostEqual(
+            cached["cache_time_reduction_pct"],
+            100 * (1 - wide.loc[key, "VJM-GP+Cache"] / wide.loc[key, "VJM-GP"]),
+        )
+        self.assertAlmostEqual(
+            cached["cache_speed_ratio"],
+            wide.loc[key, "VJM-GP"] / wide.loc[key, "VJM-GP+Cache"],
+        )
+
+    def test_report_includes_eleven_methods_and_required_limitations(self):
+        rows = _append_cache_metrics(self.analysis_rows())
+        summary, _, _, friedman, ranks, tests, _ = summarize(rows, self.config)
+        report = render_report(rows, summary, friedman, ranks, tests, "abc1234")
+        self.assertIn("`abc1234`", report)
+        self.assertIn("| RidgeCV |", report)
+        self.assertIn("| VJM-GP+Cache |", report)
+        self.assertIn("## Sınırlılıklar", report)
+        self.assertIn("Ablasyon olmadığı için", report)
+        self.assertIn("Sekiz veri kümesiyle istatistiksel güç düşüktür", report)
 
     def test_scheduler_runs_synthetic_gp_and_reference_workers(self):
         with tempfile.TemporaryDirectory() as directory:

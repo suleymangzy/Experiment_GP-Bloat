@@ -13,6 +13,8 @@ tamamlanan 360 koşunun tarihsel sonuçlarıdır; yeni deney bunları değiştir
 
 Yeni 440 koşunun çıktıları yalnızca `results_v2\` altına yazılır. Bu sürümün
 sonuçları üretilip doğrulandıktan sonra `results_v2\REPORT_V2.md` oluşturulur.
+Sonuçlar görüldükten sonra yapılan analiz düzeltmeleri kaynak koşu dosyalarını
+değiştirmez; yeni tablolar, şekiller ve rapor `results_v2_1\` altında üretilir.
 
 ## Kurulum ve test
 
@@ -42,6 +44,24 @@ Analiz eksik koşularda durur. Ham veriler ve koşu sonuçları Git'e eklenmez.
 Analiz çıktıları, `results_v2\raw\runs.csv`, `results_v2\tables\` ve
 `results_v2\REPORT_V2.md` altındadır. Eski şekil üretim betiği kullanılmaz;
 `results\` bu deney boyunca salt okunur kalır.
+
+### V2.1 analizini yeniden üretme
+
+Deney yeniden koşturulmaz. Analiz, tamamlanmış `results_v2\raw\` koşularını
+okur ve tüm düzeltilmiş çıktıları ayrı `results_v2_1\` dizinine yazar:
+
+```powershell
+.\.venv\Scripts\python.exe -m shm_gp.analysis --results results_v2 --output results_v2_1
+.\.venv\Scripts\python.exe scripts\make_figures.py --results results_v2_1
+```
+
+`results_v2_1\REPORT.md`, tablolar ve şekiller oluşturulur; `results_v2\`
+altındaki ham dosyalar, tablolar ve `REPORT_V2.md` korunur. Analiz/test
+değişikliklerini doğrulamak için:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
+```
 
 ## Dizinler
 
