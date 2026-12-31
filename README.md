@@ -62,6 +62,14 @@ $env:VJM_PILOT_REFERENCE = (Resolve-Path ..\vjm-gp-pilot).Path
 Pilot referansı yalnız regresyon testlerinde kullanılır; deney çalıştırıcısı
 çalışma sırasında pilot deposunu çağırmaz.
 
+Temiz klonda küçük bir duman koşusu için tek veri kümesi, tohum ve yöntem
+seçilebilir:
+
+```powershell
+$smokeResults = Join-Path $env:TEMP ("gp-bloat-smoke-" + [guid]::NewGuid().ToString("N"))
+.\.venv\Scripts\python.exe -m gpfc.experiment.run_all --dataset 547_no2 --seed 0 --method DSA --results $smokeResults
+```
+
 ## Yeniden üretme
 
 VJM deneyini yeni ve boş bir sonuç klasöründe çalıştırmak için, protokol
@@ -82,6 +90,45 @@ doğrulamasından geçmez; vicinal önbellek dosyalarının parmak izleri de yen
 yol/kod düzeniyle eşleşmez. Doğrulama gevşetilmemiştir. Eski kaynak düzeni ve
 sonuçlarla birlikte `v2.1-original-layout` etiketi `b5725dc` commit'ini
 işaret eder; bu etiketin uzak depoda bulunması için ayrıca gönderilmesi gerekir.
+
+## Mevcut V2.1 tablolarını yeniden türetme
+
+Yeniden düzenlenmiş kaynak kodunun parmak izleri eski ham koşu kontrol
+noktalarıyla eşleşmediğinden, tam ham-koşu analizini yeniden üretmek için
+`v2.1-original-layout` etiketindeki kod kullanılmalıdır. Yeniden düzenlenmiş
+depodaki `results/vjm_comparison/tables/run_level_metrics.csv` ise kaydedilmiş
+40 × 11 koşunun metriklerini içerir ve yedi özet tablosunu yeniden türetmeye
+yeterlidir; ham model çıktısını okumaz ve parmak izlerini yeniden doğrulamaz.
+Aşağıdaki işlem, bu yedi tabloyu geçici bir klasöre yazar:
+
+```powershell
+@'
+import tempfile
+from pathlib import Path
+
+import pandas as pd
+from gpfc.analysis.statistics import (
+    DEFAULT_CONFIG, _append_cache_metrics, load_config, save_table, summarize,
+)
+
+result_root = Path("results") / "vjm_comparison"
+run_level = pd.read_csv(result_root / "tables" / "run_level_metrics.csv")
+tables = summarize(_append_cache_metrics(run_level), load_config(DEFAULT_CONFIG))
+names = (
+    "dataset_summary", "paired_differences", "group_descriptive",
+    "friedman", "ranks", "wilcoxon_holm", "ridge_comparison",
+)
+output = Path(tempfile.mkdtemp(prefix="gp-bloat-v21-derived-")) / "tables"
+output.mkdir()
+for name, table in zip(names, tables):
+    save_table(output / f"{name}.csv", table)
+print(output)
+'@ | .\.venv\Scripts\python.exe -
+```
+
+Bu yedi tablo, mevcut V2.1 tablolarıyla `atol=1e-12, rtol=0` toleransında
+karşılaştırılarak doğrulanmıştır. Bu işlem yeni bir deney veya bağımsız
+ham-koşu yeniden analizi değildir.
 
 ## Sınırlılıklar
 
