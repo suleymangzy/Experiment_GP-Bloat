@@ -203,7 +203,66 @@ class BenchmarkTests(unittest.TestCase):
                     self.assertEqual(original[1]["best_individual"], changed[1]["best_individual"])
                     self.assertEqual(original[1]["train_r2"], changed[1]["train_r2"])
 
+    def assert_tree_equal(self, actual, expected):
+        if isinstance(expected, list):
+            self.assertIsInstance(actual, list)
+            self.assertEqual(len(actual), len(expected))
+            if len(expected) == 2 and expected[0] == "const":
+                self.assertEqual(actual[0], "const")
+                self.assertIsInstance(actual[1], (int, float))
+                self.assertLessEqual(abs(actual[1] - expected[1]), 1e-12)
+            else:
+                for actual_child, expected_child in zip(actual, expected):
+                    self.assert_tree_equal(actual_child, expected_child)
+        else:
+            self.assertEqual(actual, expected)
+
+    def test_tree_comparison_tolerates_only_constant_roundoff(self):
+        expected = ["add", ["const", 0.5], ["x", 0]]
+        self.assert_tree_equal(["add", ["const", 0.5 + 5e-13], ["x", 0]], expected)
+        for actual in (
+            ["add", ["const", 0.5 + 2e-12], ["x", 0]],
+            ["sub", ["const", 0.5], ["x", 0]],
+            ["add", ["const", 0.5], ["x", 1]],
+            ["add", ["const", 0.5]],
+        ):
+            with self.subTest(actual=actual), self.assertRaises(AssertionError):
+                self.assert_tree_equal(actual, expected)
+
     def test_existing_methods_keep_pre_vjm_rng_and_results(self):
+        expected_dsa_tree = [
+            ["mul", ["x", 0], ["x", 1]],
+            ["sub", ["negative", ["const", 0.32542107320335145]],
+             ["add", ["max", ["mul", ["max", ["mul", ["x", 0], ["x", 2]], ["x", 1]],
+                              ["sub", ["negative", ["x", 2]], ["x", 2]]],
+                      ["add", ["sub", ["sub", ["x", 1], ["x", 2]], ["x", 0]],
+                       ["min", ["x", 2], ["mul", ["const", 0.6054927413602503],
+                        ["aq", ["aq", ["x", 2], ["x", 0]], ["mul", ["x", 2], ["x", 2]]]]]]],
+              ["x", 2]]],
+            ["sub", ["cos", ["aq",
+             ["min", ["sub", ["cos", ["x", 2]], ["sqrt", ["x", 0]]],
+              ["min", ["max", ["x", 2], ["x", 2]], ["min", ["x", 0], ["x", 0]]]],
+             ["aq", ["negative", ["min", ["x", 1], ["x", 2]]],
+              ["negative", ["sub", ["x", 2], ["x", 0]]]]]],
+             ["max", ["add", ["negative", ["max", ["sub", ["x", 2], ["x", 2]],
+                                                      ["sub", ["x", 0], ["x", 0]]]],
+                      ["min", ["sub", ["mul", ["x", 0], ["x", 1]], ["add", ["x", 0], ["x", 1]]],
+                       ["min", ["sqrt", ["x", 0]], ["cos", ["x", 1]]]]],
+              ["aq", ["max", ["max", ["aq", ["x", 1], ["x", 2]], ["mul", ["x", 1], ["x", 2]]],
+                      ["negative", ["cos", ["x", 2]]]], ["cos", ["negative", ["cos", ["x", 2]]]]]]],
+            ["x", 0],
+            ["aq", ["mul", ["const", 0.4484164907668193], ["mul", ["x", 0], ["x", 0]]],
+             ["min", ["aq", ["x", 0], ["x", 0]], ["x", 2]]],
+            ["mul", ["mul", ["sqrt", ["negative", ["x", 2]]],
+                     ["sin", ["add", ["sqrt", ["mul", ["const", -0.0350492270391875], ["x", 0]]],
+                              ["x", 0]]]],
+             ["cos", ["mul", ["const", 0.7415826613547377], ["x", 2]]]],
+            ["x", 2],
+            ["aq", ["negative", ["x", 2]], ["mul", ["min", ["x", 1], ["x", 0]],
+                                               ["min", ["x", 2], ["x", 0]]]],
+            ["x", 0],
+            ["mul", ["aq", ["x", 2], ["x", 2]], ["mul", ["x", 1], ["x", 2]]],
+        ]
         expected = {
             "SHM-GP": (0.9968084928248199, 3.3, "16281725ef7f39c5ddc7db61f055a436c3b4c73eb0d94bb8c15cf1670b9f17cc"),
             "DepthLimit": (0.4688214108716735, 16.6, "adf767a5bee80add404947653640d08642bd0300df1e00ac71354c2b5c361fa9"),
@@ -212,7 +271,7 @@ class BenchmarkTests(unittest.TestCase):
             "PAP": (0.9798344454971196, 14.4, "071f20a86b9f8b060a2cbd950cb7355a321df87c25423fd07e54d6339b4000f8"),
             "alpha-MOGP": (0.9066518949633233, 14.6, "a55bedd7d32ad614926116a05d2208376092d25a398ef9b0caff996ed9faf88d"),
             "TS-S": (-0.35839995232857436, 5.0, "c3292d85439e848ce6dc58c8b3cdf678dd8e1dfd4b3eda5ee5ec6471172be620"),
-            "DSA": (0.10735782525601645, 14.7, "7b9538618a24d25b72284b5f656822e4e94e7ccaa644836a9e797d355bfd0ca0"),
+            "DSA": (0.10735782525601645, 14.7, None),
         }
         with threadpool_limits(limits=1):
             for method in STANDARD_METHODS:
@@ -223,10 +282,13 @@ class BenchmarkTests(unittest.TestCase):
                     self.assertTrue(np.isclose(
                         summary["mean_tree_size"], mean_size, atol=1e-12, rtol=0
                     ))
-                    actual_hash = hashlib.sha256(json.dumps(
-                        summary["best_individual"], separators=(",", ":")
-                    ).encode()).hexdigest()
-                    self.assertEqual(actual_hash, tree_hash)
+                    if method == "DSA":
+                        self.assert_tree_equal(summary["best_individual"], expected_dsa_tree)
+                    else:
+                        actual_hash = hashlib.sha256(json.dumps(
+                            summary["best_individual"], separators=(",", ":")
+                        ).encode()).hexdigest()
+                        self.assertEqual(actual_hash, tree_hash)
 
     def test_dsa_is_invoked_during_evolution(self):
         with patch("gpfc.experiment.run_single.approximate_subtrees",

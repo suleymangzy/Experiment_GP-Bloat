@@ -92,7 +92,7 @@ değiştirir; eski V2 koşu kontrol noktaları yeni kodla parmak izi
 doğrulamasından geçmez; vicinal önbellek dosyalarının parmak izleri de yeni
 yol/kod düzeniyle eşleşmez. Doğrulama gevşetilmemiştir. Eski kaynak düzeni ve
 sonuçlarla birlikte `v2.1-original-layout` etiketi `b5725dc` commit'ini
-işaret eder; bu etiketin uzak depoda bulunması için ayrıca gönderilmesi gerekir.
+işaret eder ve uzak depoda bulunur.
 
 ## Mevcut V2.1 tablolarını yeniden türetme
 
