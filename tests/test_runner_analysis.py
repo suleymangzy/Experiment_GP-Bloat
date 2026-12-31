@@ -189,8 +189,27 @@ class RunnerAnalysisTests(unittest.TestCase):
         self.assertEqual(len(vjm_family[vjm_family["metric"] == "test_r2"]), 9)
         cache_tests = tests[tests["family"] == "VJM-GP_vs_Cache"]
         self.assertEqual(set(cache_tests["metric"]), {"test_r2", "time_s", "peak_mb"})
-        self.assertTrue((cache_tests["n_pairs"] == 40).all())
+        self.assertTrue((cache_tests["n_datasets"] == 8).all())
+        self.assertTrue((cache_tests["n_runs"] == 40).all())
         self.assertEqual(len(summary), 88)
+
+    def test_cache_resource_tests_use_dataset_medians(self):
+        rows = self.analysis_rows()
+        summary, _, _, _, _, tests, _ = summarize(rows, self.config)
+        for metric in ("time_s", "peak_mb"):
+            values = summary.loc[
+                summary["method"].isin(("VJM-GP", "VJM-GP+Cache"))
+            ].pivot(index="dataset", columns="method", values=metric + "_median")
+            expected_p, expected_effect = signed_rank(
+                values["VJM-GP+Cache"] - values["VJM-GP"]
+            )
+            actual = tests.loc[
+                (tests["family"] == "VJM-GP_vs_Cache") & (tests["metric"] == metric)
+            ].iloc[0]
+            self.assertEqual(actual["n_datasets"], 8)
+            self.assertEqual(actual["n_runs"], 40)
+            self.assertAlmostEqual(actual["p_value"], expected_p)
+            self.assertAlmostEqual(actual["rank_biserial"], expected_effect)
 
     def test_holm_matches_manual_step_down_adjustment(self):
         self.assertEqual(holm([0.01, 0.04, 0.03]).tolist(), [0.03, 0.06, 0.06])
@@ -220,6 +239,10 @@ class RunnerAnalysisTests(unittest.TestCase):
         self.assertIn("## Sınırlılıklar", report)
         self.assertIn("Ablasyon olmadığı için", report)
         self.assertIn("Sekiz veri kümesiyle istatistiksel güç düşüktür", report)
+        self.assertIn("## SHM-GP - VJM-GP Wilcoxon karşılaştırmaları", report)
+        self.assertIn("Her ölçütün Holm ailesi", report)
+        self.assertIn("| Ham p | Holm p |", report)
+        self.assertIn("40 eşleşmiş koşunun süre ve bellek değerleri betimseldir", report)
 
     def test_scheduler_runs_synthetic_gp_and_reference_workers(self):
         with tempfile.TemporaryDirectory() as directory:

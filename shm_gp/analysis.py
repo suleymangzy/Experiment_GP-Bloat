@@ -202,7 +202,8 @@ def summarize(raw, config):
         p_value, effect = signed_rank(wide[comparator] - wide[baseline])
         tests.append({
             "family": family, "baseline": baseline, "comparator": comparator,
-            "metric": metric, "n_datasets": len(wide), "p_value": p_value,
+            "metric": metric, "n_datasets": len(wide),
+            "n_runs": len(wide) * len(config["seeds"]), "p_value": p_value,
             "rank_biserial": effect,
         })
 
@@ -238,20 +239,18 @@ def summarize(raw, config):
     tests.append({
         "family": "VJM-GP_vs_Cache", "baseline": "VJM-GP",
         "comparator": "VJM-GP+Cache", "metric": "test_r2",
-        "n_datasets": len(datasets(config)), "n_pairs": expected_pairs,
+        "n_datasets": len(datasets(config)), "n_runs": expected_pairs,
         "p_value": np.nan, "rank_biserial": np.nan,
     })
-    paired_raw = raw.loc[raw["method"].isin(("VJM-GP", "VJM-GP+Cache"))]
     for metric in ("time_s", "peak_mb"):
-        values = paired_raw.pivot(
-            index=["dataset", "seed"], columns="method", values=metric
+        values = summary.loc[
+            summary["method"].isin(("VJM-GP", "VJM-GP+Cache"))
+        ].pivot(
+            index="dataset", columns="method", values=metric + "_median"
         )
         compare("VJM-GP_vs_Cache", "VJM-GP", "VJM-GP+Cache", metric, values)
 
     tests = pd.DataFrame(tests)
-    if "n_pairs" not in tests:
-        tests["n_pairs"] = np.nan
-    tests.loc[tests["family"] == "VJM-GP_vs_Cache", "n_pairs"] = expected_pairs
     tests["bitwise_equal"] = None
     tests.loc[
         (tests["family"] == "VJM-GP_vs_Cache") & (tests["metric"] == "test_r2"),
@@ -338,6 +337,40 @@ def render_report(raw, summary, friedman, rankings, tests, analysis_commit):
             f"| {dataset} | " + " | ".join(f"{value:.6g}" for value in differences) + " |"
         )
 
+    shm_vjm_metrics = (
+        "test_r2", "train_test_gap", "avg_tree_size",
+        "common_jensen_gap", "independent_jensen_gap",
+    )
+    metric_labels = {
+        "test_r2": "Test R²",
+        "train_test_gap": "Eğitim-test farkı",
+        "avg_tree_size": "Ağaç boyutu",
+        "common_jensen_gap": "Ortak Jensen",
+        "independent_jensen_gap": "Bağımsız Jensen",
+    }
+    shm_vjm_tests = tests[
+        (tests["family"] == "SHM-GP_vs_GP")
+        & (tests["comparator"] == "VJM-GP")
+        & tests["metric"].isin(shm_vjm_metrics)
+    ].set_index("metric")
+    lines.extend([
+        "",
+        "## SHM-GP - VJM-GP Wilcoxon karşılaştırmaları",
+        "",
+        "Aşağıdaki p değerleri sekiz veri kümesinin tohum medyanları üzerinden "
+        "hesaplandı. Her ölçütün Holm ailesi, SHM-GP'nin önbellekli kopya hariç "
+        "diğer sekiz GP yöntemiyle karşılaştırmalarını içerir.",
+        "",
+        "| Ölçüt | Veri kümesi sayısı | Ham p | Holm p |",
+        "|---|---:|---:|---:|",
+    ])
+    for metric in shm_vjm_metrics:
+        row = shm_vjm_tests.loc[metric]
+        lines.append(
+            f"| {metric_labels[metric]} | {int(row['n_datasets'])} | "
+            f"{row['p_value']:.6g} | {row['p_holm']:.6g} |"
+        )
+
     lines.extend([
         "",
         "## Friedman testleri ve ortalama sıralar",
@@ -366,16 +399,28 @@ def render_report(raw, summary, friedman, rankings, tests, analysis_commit):
         "",
         "## Süre, bellek ve eşleşmiş önbellek karşılaştırması",
         "",
-        f"Süre azalışı yüzdesi: `100 × (1 − t_cache / t_vjm)` = "
+        "40 eşleşmiş koşunun süre ve bellek değerleri betimseldir; Wilcoxon "
+        "testleri her veri kümesindeki beş tohumun medyanları üzerinden sekiz "
+        "eşleşmeyle yapılır.",
+        "",
+        "| 40 koşunun betimsel ortalaması | VJM-GP | VJM-GP+Cache |",
+        "|---|---:|---:|",
+        f"| Süre (s) | {raw.loc[raw['method'] == 'VJM-GP', 'time_s'].mean():.6g} | "
+        f"{cache['time_s'].mean():.6g} |",
+        f"| Tepe bellek (MB) | {raw.loc[raw['method'] == 'VJM-GP', 'peak_mb'].mean():.6g} | "
+        f"{cache['peak_mb'].mean():.6g} |",
+        "",
+        f"40 koşudaki betimsel ortalama süre azalışı "
+        f"`100 × (1 − t_cache / t_vjm)` = "
         f"{cache['cache_time_reduction_pct'].mean():.3f}%; hız oranı "
         f"`t_vjm / t_cache` = {cache['cache_speed_ratio'].mean():.3f}.",
         f"40 eşleşmede test R² bit-eşitliği: "
         f"**{bool(exact.iloc[0]) if len(exact) else False}**.",
         "",
         "Süre ve tepe bellek için VJM-GP ile VJM-GP+Cache eşleştirilmiş "
-        "Wilcoxon-Holm sonuçları:",
+        "Wilcoxon-Holm sonuçları (sekiz veri kümesi medyanı):",
         "",
-        "| Ölçüt | Eşleşme sayısı | p | Holm p |",
+        "| Ölçüt | Veri kümesi sayısı | Ham p | Holm p |",
         "|---|---:|---:|---:|",
     ])
     cache_tests = tests[
@@ -383,7 +428,7 @@ def render_report(raw, summary, friedman, rankings, tests, analysis_commit):
     ]
     for _, row in cache_tests.iterrows():
         lines.append(
-            f"| {row['metric']} | {int(row['n_pairs'])} | {row['p_value']:.6g} | "
+            f"| {row['metric']} | {int(row['n_datasets'])} | {row['p_value']:.6g} | "
             f"{row['p_holm']:.6g} |"
         )
 
