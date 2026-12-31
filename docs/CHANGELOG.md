@@ -30,3 +30,11 @@
   değiştirilmedi, deney yeniden koşturulmadı.
 - Kaynak yolları değiştiği için eski koşu parmak izleri yeni kodla
   doğrulanmaz. Eski düzen `v2.1-original-layout` etiketiyle saklanır.
+
+## Terminal yardımcılarının kaldırılması
+
+- İlk deney ve VJM karşılaştırması için terminal ilerleme monitörleri ile
+  `run.sh` kolaylık başlatıcısı kaldırıldı. Bunlar boş dosyalar değildi;
+  yalnızca koşu başlatma ve gözlemleme kolaylığı sağlıyordu.
+- Deney ve analiz Python modülleri, ayarlar, ham veriler ve raporlanan
+  sonuçlar değiştirilmedi.

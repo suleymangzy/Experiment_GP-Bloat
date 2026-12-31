@@ -335,8 +335,10 @@ işaretçisi ham veri içermez.
 
 İlk keşifsel Jensen analizi `gpfc.analysis.jensen_posthoc` kodunda eski
 `results/raw\` yolundan ham veriyi okur ve sonuçları
-`results/jensen_posthoc\` altına yazar. `scripts/monitor_size_control.ps1`
-da eski `results/raw\` ve `results/logs\` yollarını izler. Bu araçların temiz
-klonda yeniden çalıştırılması için ilk deneyin yerel ham verisinin ayrıca
-sağlanması gerekir. Bu veri, VJM karşılaştırmasının izlenen
-`results/vjm_comparison/raw\` verisiyle karıştırılmamalıdır.
+`results/jensen_posthoc\` altına yazar. Temiz klonda bu analizi çalıştırmak
+için ilk deneyin yerel ham verisinin ayrıca sağlanması gerekir. V1 ve VJM
+karşılaştırması için terminal ilerleme monitörleri ve `run.sh` başlatıcısı
+yalnızca kolaylık betikleri olduklarından kaldırılmıştır; deney kodu ve
+kayıtlı çıktılar bunlara bağlı değildir. İlk deneyin yerel ham verisi,
+VJM karşılaştırmasının izlenen `results/vjm_comparison/raw\` verisiyle
+karıştırılmamalıdır.

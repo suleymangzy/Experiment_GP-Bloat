@@ -31,7 +31,6 @@ altındadır.
 - `gpfc/experiment/`: tek koşu, toplu çalıştırma, zamanlayıcı ve pilot uyumluluk kodu.
 - `gpfc/analysis/`: istatistik, ortak/bağımsız Jensen, şekiller ve ilk Jensen incelemesi.
 - `configs/main.yaml`: deney yapılandırması.
-- `scripts/`: deney çalıştırıcısı ve iki ayrı ilerleme monitörü.
 - `tests/`: kaynak paketlerini yansıtan birim ve entegrasyon testleri.
 - `results/size_control/`: ilk deneyin izlenen tabloları, şekilleri ve raporu.
 - `results/jensen_posthoc/`: ilk deney için izlenen keşifsel Jensen çıktıları.
@@ -41,10 +40,14 @@ altındadır.
 İlk deneyin `results/raw/` ham verisi ve `results/logs/` günlükleri Git'te
 izlenmez; bunlar yalnızca mevcut yerel çalışma kopyasında bulunur.
 `results/size_control/raw/` işaretçisi ham veriyi içermez. Temiz bir klonda ilk
-deneyin ham koşuları bulunmayacağından `gpfc.analysis.jensen_posthoc` ve
-`scripts/monitor_size_control.ps1` bu yerel verilere erişmeden yeniden
-çalıştırılamaz. VJM karşılaştırmasının ham verisi ise
+deneyin ham koşuları bulunmayacağından `gpfc.analysis.jensen_posthoc` bu yerel
+verilere erişmeden yeniden çalıştırılamaz. VJM karşılaştırmasının ham verisi ise
 `results/vjm_comparison/raw/` altındadır ve depoda izlenir.
+
+Terminalden deney başlatma ve ilerlemeyi izleme için kullanılan kolaylık
+betikleri kaldırıldı. Deney ve analiz işlevleri `gpfc.experiment` ve
+`gpfc.analysis` Python modülleri üzerinden README'deki komutlarla çalıştırılır;
+bu kaldırma deney davranışını veya kayıtlı sonuçları değiştirmez.
 
 ## Kurulum ve testler
 

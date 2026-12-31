@@ -26,9 +26,6 @@ değiştirmez. İzlenen VJM ham dosyaları yalnızca `git mv` ile taşınmışt�
 | `shm_gp/methods.py` | `gpfc/methods/size_control.py` |
 | `shm_gp/vicinal.py` | `gpfc/methods/vicinal.py` |
 | `shm_gp/vjm.py` | `gpfc/methods/vjm.py` |
-| `scripts/monitor_experiment.ps1` | `scripts/monitor_size_control.ps1` |
-| `scripts/monitor_experiment_v2.ps1` | `scripts/monitor_vjm_comparison.ps1` |
-| `scripts/run_experiment_v2.sh` | `scripts/run.sh` |
 | `tests/test_data.py` | `tests/core/test_data.py` |
 | `tests/test_ridge.py` | `tests/core/test_ridge.py` |
 | `tests/test_semantic.py` | `tests/core/test_selection.py` |
@@ -42,6 +39,18 @@ değiştirmez. İzlenen VJM ham dosyaları yalnızca `git mv` ile taşınmışt�
 | `tests/test_jensen_analysis.py` | `tests/analysis/test_jensen_posthoc.py` |
 | `tests/test_methods.py` | `tests/methods/test_size_control.py` |
 | `tests/test_vjm.py` | `tests/methods/test_vjm.py` |
+
+## Sonradan kaldırılan terminal yardımcıları
+
+| Dosya | Önceki işlev | Kaldırılma gerekçesi |
+|---|---|---|
+| `scripts/monitor_size_control.ps1` | İlk deneyin yerel günlük ve koşu durumunu terminalde izlemek | Yalnızca gözlem kolaylığı sağlıyordu; deney kodu ve sonuç üretimi buna bağlı değil. |
+| `scripts/monitor_vjm_comparison.ps1` | VJM karşılaştırmasının günlük ve koşu durumunu terminalde izlemek | Yalnızca gözlem kolaylığı sağlıyordu; deney kodu ve sonuç üretimi buna bağlı değil. |
+| `scripts/run.sh` | Deney ve analiz modüllerini arka planda başlatmak | Aynı Python modülleri README'deki komutlarla doğrudan çalıştırılabiliyor; bilimsel işlev eklemiyordu. |
+
+Bu dosyalar boş değildi; terminal üzerinden çalıştırma ve gözlemleme için
+yardımcı betiklerdi. Kaldırılmaları algoritmayı, deney ayarlarını, ham veriyi
+veya raporlanan sonuçları değiştirmez.
 
 ## Sonuçlar
 
