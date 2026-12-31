@@ -15,3 +15,11 @@ results/figures/*
 !results/figures/.gitkeep
 results/logs/*
 !results/logs/.gitkeep
+results/size_control/raw/*
+!results/size_control/raw/.gitkeep
+results/size_control/tables/*
+!results/size_control/tables/.gitkeep
+results/size_control/figures/*
+!results/size_control/figures/.gitkeep
+results/size_control/logs/*
+!results/size_control/logs/.gitkeep

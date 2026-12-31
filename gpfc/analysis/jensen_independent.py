@@ -10,11 +10,11 @@ from sklearn.metrics import r2_score
 from sklearn.model_selection import LeaveOneOut
 from sklearn.preprocessing import StandardScaler
 
-from shm_gp.benchmark import tuples
-from shm_gp.data import split_dataset, split_indices
-from shm_gp.ridge import fit_individual, load_ridge_config
-from shm_gp.runner import datasets
-from shm_gp.trees import load_tree_config
+from gpfc.experiment.run_single import tuples
+from gpfc.core.data import split_dataset, split_indices
+from gpfc.core.ridge import fit_individual, load_ridge_config
+from gpfc.experiment.run_all import datasets
+from gpfc.core.trees import load_tree_config
 
 
 MIXUP_COUNT = 10
@@ -84,7 +84,7 @@ def _check_r2(predictions, actual, summary, label, y_min, y_max):
 
 def calculate_independent_jensen(config, raw_dir, config_path=None):
     raw_dir = Path(raw_dir)
-    config_path = (Path(__file__).resolve().parents[1] / "configs" / "experiment.yaml"
+    config_path = (Path(__file__).resolve().parents[2] / "configs" / "main.yaml"
                    if config_path is None else Path(config_path))
     tree_config = load_tree_config(config_path)
     ridge_config = load_ridge_config(config_path)

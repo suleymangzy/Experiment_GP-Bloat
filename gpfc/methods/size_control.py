@@ -6,7 +6,7 @@ import numpy as np
 from deap import base, tools
 from scipy.stats import wilcoxon
 
-from shm_gp.trees import ARITY, depth, evaluate, paths, random_tree, replace, size, subtree
+from gpfc.core.trees import ARITY, depth, evaluate, paths, random_tree, replace, size, subtree
 
 
 LOGGER = logging.getLogger(__name__)

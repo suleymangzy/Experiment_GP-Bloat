@@ -14,7 +14,7 @@ import yaml
 from matplotlib.lines import Line2D
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CACHE_DUPLICATE = "VJM-GP+Cache"
 
 
@@ -25,7 +25,7 @@ def load_inputs(results, config_path):
     methods = config["methods"]
     reference = config["reference"]
     seeds = config["seeds"]
-    raw = pd.read_csv(results / "raw" / "runs.csv")
+    raw = pd.read_csv(results / "tables" / "run_level_metrics.csv")
     keys = ["dataset", "method", "seed"]
     expected = {(dataset, method, seed) for dataset in datasets
                 for method in methods + [reference] for seed in seeds}
@@ -126,11 +126,9 @@ def save_figures(results, datasets, methods, reference, raw):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=ROOT / "results_v2_1")
-    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "experiment.yaml")
+    parser.add_argument("--results", type=Path, default=ROOT / "results" / "vjm_comparison")
+    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "main.yaml")
     args = parser.parse_args()
-    if args.results.resolve() != (ROOT / "results_v2_1").resolve():
-        raise ValueError("Figure output must use results_v2_1")
     _, datasets, methods, reference, raw = load_inputs(args.results, args.config)
     save_figures(args.results, datasets, methods, reference, raw)
 

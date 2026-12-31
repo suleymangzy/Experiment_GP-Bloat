@@ -9,12 +9,12 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from shm_gp.analysis import (
+from gpfc.analysis.statistics import (
     _append_cache_metrics, holm, load_runs, render_report, signed_rank, summarize,
 )
-from shm_gp.runner import (DEFAULT_CONFIG, cache_dataset, datasets, load_config, make_jobs,
+from gpfc.experiment.run_all import (DEFAULT_CONFIG, cache_dataset, datasets, load_config, make_jobs,
                            run_worker, validate_main_design)
-from shm_gp.scheduler import run_batch
+from gpfc.experiment.scheduler import run_batch
 
 
 class RunnerAnalysisTests(unittest.TestCase):
@@ -73,7 +73,7 @@ class RunnerAnalysisTests(unittest.TestCase):
     def test_dataset_cache_does_not_replace_existing_input(self):
         with tempfile.TemporaryDirectory() as directory:
             X, y = np.arange(12).reshape(6, 2), np.arange(6)
-            with patch("shm_gp.runner.fetch_pmlb_data", return_value=(X, y)) as fetch:
+            with patch("gpfc.experiment.run_all.fetch_pmlb_data", return_value=(X, y)) as fetch:
                 first = cache_dataset("example", directory)
                 second = cache_dataset("example", directory)
             self.assertEqual(first, second)

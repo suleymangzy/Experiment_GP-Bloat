@@ -5,17 +5,17 @@ from unittest.mock import patch
 
 import numpy as np
 
-from shm_gp.trees import (
+from gpfc.core.trees import (
     TreeConfig, crossover_once, depth, enforce_depth, evaluate, initialize_population,
     load_tree_config, mutate_once, paths, random_tree, replace, size, subtree, vary_pair,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class TreeTests(unittest.TestCase):
     def setUp(self):
-        self.config = load_tree_config(ROOT / "configs" / "experiment.yaml")
+        self.config = load_tree_config(ROOT / "configs" / "main.yaml")
         self.x = np.array([[-4., 3.], [0., -2.], [9., 0.]])
 
     def test_all_operators_and_constants(self):
@@ -114,15 +114,15 @@ class TreeTests(unittest.TestCase):
         b = (("x", 1),) * 10
         for mode in ("per_round", "per_pair"):
             with self.subTest(mode=mode), \
-                 patch("shm_gp.trees.crossover_once", side_effect=lambda a, b, rng, include_root: (a, b)) as cross, \
-                 patch("shm_gp.trees.mutate_once", side_effect=lambda ind, rng, n, config: ind) as mutate:
+                 patch("gpfc.core.trees.crossover_once", side_effect=lambda a, b, rng, include_root: (a, b)) as cross, \
+                 patch("gpfc.core.trees.mutate_once", side_effect=lambda ind, rng, n, config: ind) as mutate:
                 vary_pair(a, b, np.random.default_rng(5), 2,
                           change_config(config, probability_application=mode))
                 self.assertEqual(cross.call_count, 10)
                 self.assertEqual(mutate.call_count, 20)
         config = change_config(config, crossover_probability=0, mutation_probability=0)
-        with patch("shm_gp.trees.crossover_once") as cross, \
-             patch("shm_gp.trees.mutate_once") as mutate:
+        with patch("gpfc.core.trees.crossover_once") as cross, \
+             patch("gpfc.core.trees.mutate_once") as mutate:
             self.assertEqual(vary_pair(a, b, np.random.default_rng(5), 2, config), (a, b))
             cross.assert_not_called()
             mutate.assert_not_called()
@@ -141,8 +141,8 @@ class TreeTests(unittest.TestCase):
                 return next(self.values)
 
         rng = Draws()
-        with patch("shm_gp.trees.crossover_once", side_effect=lambda a, b, rng, include_root: (a, b)) as cross, \
-             patch("shm_gp.trees.mutate_once", side_effect=lambda ind, rng, n, config: ind) as mutate:
+        with patch("gpfc.core.trees.crossover_once", side_effect=lambda a, b, rng, include_root: (a, b)) as cross, \
+             patch("gpfc.core.trees.mutate_once", side_effect=lambda ind, rng, n, config: ind) as mutate:
             vary_pair(a, b, rng, 2, config)
             self.assertEqual((rng.count, cross.call_count, mutate.call_count), (30, 5, 10))
 
@@ -152,7 +152,7 @@ class TreeTests(unittest.TestCase):
         deep = ("x", 0)
         for _ in range(11):
             deep = ("sin", deep)
-        with patch("shm_gp.trees.crossover_once", return_value=((deep,) + a[1:], b)):
+        with patch("gpfc.core.trees.crossover_once", return_value=((deep,) + a[1:], b)):
             self.assertEqual(vary_pair(a, b, np.random.default_rng(1), 2, config), (a, b))
 
     def test_root_only_crossover_and_mutation(self):

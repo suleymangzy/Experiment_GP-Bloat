@@ -11,7 +11,7 @@ from sklearn.model_selection import KFold, cross_val_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from shm_gp.benchmark import atomic_write
+from gpfc.experiment.run_single import atomic_write
 
 
 VICINAL_RNG_STREAM = 0x564A4D

@@ -5,11 +5,11 @@ from unittest.mock import patch
 
 import numpy as np
 
-from shm_gp.methods import (alpha_environmental_selection, approximate_subtrees,
+from gpfc.methods.size_control import (alpha_environmental_selection, approximate_subtrees,
                             double_tournament, prune_and_plant, statistics_tournament,
                             tarpeian_filter)
-from shm_gp.engine import next_population
-from shm_gp.trees import load_tree_config, size
+from gpfc.core.evolution import next_population
+from gpfc.core.trees import load_tree_config, size
 
 
 def model(tree, errors):
@@ -39,13 +39,13 @@ class MethodTests(unittest.TestCase):
     def test_parent_selection_routes_dts_and_ts_s(self):
         individual = ("add", ("mul", ("x", 0), ("x", 1)), ("x", 0))
         models = [model(individual, [1.0, 2.0]) for _ in range(4)]
-        config = load_tree_config(Path(__file__).resolve().parents[1]
-                                  / "configs" / "experiment.yaml")
+        config = load_tree_config(Path(__file__).resolve().parents[2]
+                                  / "configs" / "main.yaml")
         for method, name in (("DTS", "double_tournament"),
                              ("TS-S", "statistics_tournament")):
             with self.subTest(method=method), \
-                 patch("shm_gp.engine." + name, return_value=0) as select, \
-                 patch("shm_gp.engine.vary_pair", side_effect=lambda a, b, *args: (a, b)):
+                 patch("gpfc.core.evolution." + name, return_value=0) as select, \
+                 patch("gpfc.core.evolution.vary_pair", side_effect=lambda a, b, *args: (a, b)):
                 next_population(models, 4, 2, np.random.default_rng(4), 2,
                                 config, "population", method)
                 self.assertEqual(select.call_count, 2)
@@ -53,10 +53,10 @@ class MethodTests(unittest.TestCase):
     def test_pap_is_applied_in_offspring_generation(self):
         tree = ("add", ("mul", ("x", 0), ("x", 1)), ("x", 0))
         models = [model(tree, [1.0, 2.0]) for _ in range(4)]
-        config = load_tree_config(Path(__file__).resolve().parents[1]
-                                  / "configs" / "experiment.yaml")
-        with patch("shm_gp.engine.LexicaseSelector") as selector, \
-             patch("shm_gp.engine.vary_pair", side_effect=lambda a, b, *args: (a, b)):
+        config = load_tree_config(Path(__file__).resolve().parents[2]
+                                  / "configs" / "main.yaml")
+        with patch("gpfc.core.evolution.LexicaseSelector") as selector, \
+             patch("gpfc.core.evolution.vary_pair", side_effect=lambda a, b, *args: (a, b)):
             selector.return_value.select.return_value = 0
             result = next_population(models, 4, 2, SequenceRng([0, 0, 0, 0], [0.0]),
                                      2, config, "population", "PAP")
@@ -66,10 +66,10 @@ class MethodTests(unittest.TestCase):
     def test_tarpeian_filter_is_used_during_offspring_generation(self):
         individual = ("add", ("x", 0), ("x", 1))
         models = [model(individual, [1.0, 2.0]) for _ in range(4)]
-        config = load_tree_config(Path(__file__).resolve().parents[1]
-                                  / "configs" / "experiment.yaml")
-        with patch("shm_gp.engine.tarpeian_filter", wraps=tarpeian_filter) as filtered, \
-             patch("shm_gp.engine.vary_pair", side_effect=lambda a, b, *args: (a, b)):
+        config = load_tree_config(Path(__file__).resolve().parents[2]
+                                  / "configs" / "main.yaml")
+        with patch("gpfc.core.evolution.tarpeian_filter", wraps=tarpeian_filter) as filtered, \
+             patch("gpfc.core.evolution.vary_pair", side_effect=lambda a, b, *args: (a, b)):
             result = next_population(models, 4, 2, np.random.default_rng(4), 2,
                                      config, "population", "Tarpeian")
         self.assertEqual(len(result), 4)
@@ -83,12 +83,12 @@ class MethodTests(unittest.TestCase):
         self.assertGreater(updated["alpha"], 0)
 
     def test_dsa_replaces_larger_tree_with_scaled_smaller_subtree(self):
-        config = load_tree_config(Path(__file__).resolve().parents[1]
-                                  / "configs" / "experiment.yaml")
+        config = load_tree_config(Path(__file__).resolve().parents[2]
+                                  / "configs" / "main.yaml")
         large = ("mul", ("add", ("x", 0), ("x", 0)), ("x", 0))
         offspring = [(large,), (("x", 0),)]
         x = np.array([[-2.0], [1.0], [2.0]])
-        with patch("shm_gp.methods.random_tree", return_value=("x", 0)):
+        with patch("gpfc.methods.size_control.random_tree", return_value=("x", 0)):
             changed, count = approximate_subtrees(offspring, x, SequenceRng([0]), config)
         self.assertEqual(count, 1)
         self.assertLess(size(changed[0][0]), size(large))
@@ -96,12 +96,12 @@ class MethodTests(unittest.TestCase):
         self.assertEqual(changed[1], offspring[1])
 
     def test_dsa_preserves_tree_when_replacement_semantics_are_zero(self):
-        config = load_tree_config(Path(__file__).resolve().parents[1]
-                                  / "configs" / "experiment.yaml")
+        config = load_tree_config(Path(__file__).resolve().parents[2]
+                                  / "configs" / "main.yaml")
         large = ("mul", ("add", ("x", 0), ("x", 0)), ("x", 0))
         offspring = [(large,), (("x", 0),)]
-        with patch("shm_gp.methods.random_tree", return_value=("x", 0)), \
-             self.assertLogs("shm_gp.methods", level="WARNING"):
+        with patch("gpfc.methods.size_control.random_tree", return_value=("x", 0)), \
+             self.assertLogs("gpfc.methods.size_control", level="WARNING"):
             result, count = approximate_subtrees(offspring, np.zeros((3, 1)),
                                                  SequenceRng([0]), config)
         self.assertEqual(result, offspring)

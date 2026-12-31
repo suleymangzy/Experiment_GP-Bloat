@@ -23,18 +23,18 @@ import threadpoolctl
 import yaml
 from sklearn.metrics import r2_score
 from sklearn.preprocessing import StandardScaler
-from shm_gp.data import split_indices
-from shm_gp.engine import (
+from gpfc.core.data import split_indices
+from gpfc.core.evolution import (
     STANDARD_METHODS, PopulationEvaluator, mean_tree_size, next_population,
 )
-from shm_gp.methods import alpha_environmental_selection, approximate_subtrees
-from shm_gp.ridge import select_best_individual
-from shm_gp.semantic import SemanticCounters
-from shm_gp.trees import initialize_population, size
+from gpfc.methods.size_control import alpha_environmental_selection, approximate_subtrees
+from gpfc.core.ridge import select_best_individual
+from gpfc.core.selection import SemanticCounters
+from gpfc.core.trees import initialize_population, size
 
 
 LOGGER = logging.getLogger(__name__)
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 REPLACE_ATTEMPTS = 5
 INITIAL_RETRY_DELAY = 0.5
 
@@ -97,12 +97,18 @@ def atomic_write(path, text):
 
 def fingerprint(config_path, data_path, parameters):
     digest = hashlib.sha256()
-    for path in (config_path, data_path, Path(__file__), ROOT / "shm_gp" / "data.py",
-                 ROOT / "shm_gp" / "engine.py", ROOT / "shm_gp" / "methods.py",
-                 ROOT / "shm_gp" / "runner.py",
-                 ROOT / "shm_gp" / "trees.py",
-                 ROOT / "shm_gp" / "ridge.py", ROOT / "shm_gp" / "semantic.py",
-                 ROOT / "shm_gp" / "vjm.py", ROOT / "shm_gp" / "vicinal.py"):
+    for path in (
+        config_path, data_path, Path(__file__),
+        ROOT / "gpfc" / "core" / "data.py",
+        ROOT / "gpfc" / "core" / "evolution.py",
+        ROOT / "gpfc" / "methods" / "size_control.py",
+        ROOT / "gpfc" / "experiment" / "run_all.py",
+        ROOT / "gpfc" / "core" / "trees.py",
+        ROOT / "gpfc" / "core" / "ridge.py",
+        ROOT / "gpfc" / "core" / "selection.py",
+        ROOT / "gpfc" / "methods" / "vjm.py",
+        ROOT / "gpfc" / "methods" / "vicinal.py",
+    ):
         digest.update(path.read_bytes())
     versions = {"python": platform.python_version(), "numpy": np.__version__,
                 "pandas": pd.__version__, "sklearn": sklearn.__version__,
@@ -259,7 +265,7 @@ def write_outputs(output, curves, summary):
 
 
 def main():
-    raise SystemExit("Use python -m shm_gp.runner instead of the benchmark module directly.")
+    raise SystemExit("Use python -m gpfc.experiment.run_all instead of the benchmark module directly.")
 
 
 if __name__ == "__main__":

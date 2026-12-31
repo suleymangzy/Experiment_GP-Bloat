@@ -6,11 +6,11 @@ import pickle
 
 import numpy as np
 
-from shm_gp.ridge import fit_individual
-from shm_gp.methods import (double_tournament, prune_and_plant, statistics_tournament,
+from gpfc.core.ridge import fit_individual
+from gpfc.methods.size_control import (double_tournament, prune_and_plant, statistics_tournament,
                             tarpeian_filter)
-from shm_gp.semantic import LexicaseSelector, SemanticCounters, prepare_for_selection
-from shm_gp.trees import size, vary_pair
+from gpfc.core.selection import LexicaseSelector, SemanticCounters, prepare_for_selection
+from gpfc.core.trees import size, vary_pair
 
 STANDARD_METHODS = (
     "SHM-GP", "DepthLimit", "DTS", "Tarpeian", "PAP", "alpha-MOGP", "TS-S", "DSA",

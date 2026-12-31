@@ -10,10 +10,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import friedmanchisquare, rankdata, wilcoxon
 
-from shm_gp.benchmark import ROOT, atomic_write
-from shm_gp.common_jensen import calculate_common_jensen
-from shm_gp.independent_jensen import calculate_independent_jensen
-from shm_gp.runner import (
+from gpfc.experiment.run_single import ROOT, atomic_write
+from gpfc.analysis.jensen_common import calculate_common_jensen
+from gpfc.analysis.jensen_independent import calculate_independent_jensen
+from gpfc.experiment.run_all import (
     DEFAULT_CONFIG, DEFAULT_RESULTS, datasets, load_config, make_jobs,
 )
 
@@ -447,7 +447,7 @@ def render_report(raw, summary, friedman, rankings, tests, analysis_commit):
         "",
         "Tablolar `tables/`, şekiller `figures/` altındadır. Tasarım ve "
         "sonuçlar görüldükten sonra eklenen değişiklikler "
-        "`../docs/PROTOCOL.md` içinde açıklanmıştır.",
+        "`../../docs/PROTOCOL.md` içinde açıklanmıştır.",
         "",
     ])
     return "\n".join(lines)
@@ -457,12 +457,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
-    parser.add_argument("--output", type=Path, default=ROOT / "results_v2_1")
+    parser.add_argument("--output", type=Path, default=ROOT / "results" / "vjm_comparison")
     args = parser.parse_args()
     source = args.results.resolve()
     output_root = args.output.resolve()
-    if source == output_root or output_root != (ROOT / "results_v2_1").resolve():
-        raise ValueError("Analysis output must be separate and use results_v2_1")
+    if source != output_root:
+        raise ValueError("Analysis input and output must use the same results directory")
     config = load_config(args.config)
     raw = load_runs(config, source / "raw", args.config)
     jensen = calculate_common_jensen(config, source / "raw", args.config)
@@ -481,9 +481,7 @@ def main():
     ).stdout.strip()
     output = output_root / "tables"
     output.mkdir(parents=True, exist_ok=True)
-    output_raw = output_root / "raw"
-    output_raw.mkdir(parents=True, exist_ok=True)
-    save_table(output_raw / "runs.csv", raw)
+    save_table(output / "run_level_metrics.csv", raw)
     names = ("dataset_summary", "paired_differences", "group_descriptive",
              "friedman", "ranks", "wilcoxon_holm", "ridge_comparison")
     for name, frame in zip(names, tables):

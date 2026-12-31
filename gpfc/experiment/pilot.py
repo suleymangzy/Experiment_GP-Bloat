@@ -6,12 +6,12 @@ from dataclasses import asdict
 import numpy as np
 from sklearn.metrics import r2_score
 
-from shm_gp.data import split_indices
-from shm_gp.ridge import select_best_individual
-from shm_gp.semantic import (
+from gpfc.core.data import split_indices
+from gpfc.core.ridge import select_best_individual
+from gpfc.core.selection import (
     SemanticCounters, epsilon_lexicase, prepare_for_selection,
 )
-from shm_gp.trees import initialize_population, size, vary_pair
+from gpfc.core.trees import initialize_population, size, vary_pair
 
 
 def mean_individual_tree_size(population):

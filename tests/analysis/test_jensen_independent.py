@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from shm_gp.independent_jensen import independent_jensen_gap, independent_mixup
+from gpfc.analysis.jensen_independent import independent_jensen_gap, independent_mixup
 
 
 class IndependentJensenTests(unittest.TestCase):

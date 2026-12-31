@@ -7,7 +7,7 @@ import numpy as np
 import yaml
 from sklearn.preprocessing import StandardScaler
 
-from shm_gp.trees import evaluate
+from gpfc.core.trees import evaluate
 
 
 @dataclass(frozen=True)

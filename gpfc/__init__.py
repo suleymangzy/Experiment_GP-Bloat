@@ -1,1 +1,1 @@
-"""Reproduction of the thesis experiments."""
+"""Genetic-programming experiments and analysis."""

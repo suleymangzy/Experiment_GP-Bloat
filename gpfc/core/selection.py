@@ -7,8 +7,8 @@ import pickle
 import numpy as np
 import yaml
 
-from shm_gp.ridge import fit_individual
-from shm_gp.trees import ARITY, evaluate, paths, replace, size, subtree
+from gpfc.core.ridge import fit_individual
+from gpfc.core.trees import ARITY, evaluate, paths, replace, size, subtree
 
 
 @dataclass(frozen=True)

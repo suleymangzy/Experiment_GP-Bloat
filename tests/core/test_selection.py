@@ -4,22 +4,22 @@ from pathlib import Path
 
 import numpy as np
 
-from shm_gp.ridge import fit_individual, load_ridge_config
-from shm_gp.pilot import run_pilot
-from shm_gp.semantic import (
+from gpfc.core.ridge import fit_individual, load_ridge_config
+from gpfc.experiment.pilot import run_pilot
+from gpfc.core.selection import (
     SemanticCounters, epsilon_lexicase, load_mad_scope, load_semantic_config,
     prepare_for_selection, semantic_hoist, simplify_tree,
 )
-from shm_gp.trees import evaluate, load_tree_config, vary_pair
+from gpfc.core.trees import evaluate, load_tree_config, vary_pair
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class SemanticTests(unittest.TestCase):
     def setUp(self):
-        self.config = load_semantic_config(ROOT / "configs" / "experiment.yaml")
-        self.trees = load_tree_config(ROOT / "configs" / "experiment.yaml")
-        self.ridge = load_ridge_config(ROOT / "configs" / "experiment.yaml")
+        self.config = load_semantic_config(ROOT / "configs" / "main.yaml")
+        self.trees = load_tree_config(ROOT / "configs" / "main.yaml")
+        self.ridge = load_ridge_config(ROOT / "configs" / "main.yaml")
         self.x = np.array([[-2., 0.], [-1., 1.], [0., 0.], [1., 2.], [2., 1.]])
         self.y = self.x[:, 0] ** 2
         self.square = ("mul", ("x", 0), ("x", 0))
@@ -127,7 +127,7 @@ class SemanticTests(unittest.TestCase):
                 return high - 1
 
         losses = np.array([[0., 5.], [1., 6.], [9., 0.]])
-        self.assertEqual(load_mad_scope(ROOT / "configs" / "experiment.yaml"), "population")
+        self.assertEqual(load_mad_scope(ROOT / "configs" / "main.yaml"), "population")
         self.assertEqual(epsilon_lexicase(losses, FixedRng(), "population"), 1)
         self.assertEqual(epsilon_lexicase(losses, FixedRng(), "candidates"), 0)
         self.assertIn(epsilon_lexicase(np.zeros((3, 4)), FixedRng()), range(3))

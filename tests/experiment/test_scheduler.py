@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from shm_gp.scheduler import parallel_worker_count, run_batch
+from gpfc.experiment.scheduler import parallel_worker_count, run_batch
 
 
 class SchedulerTests(unittest.TestCase):
@@ -38,7 +38,7 @@ class SchedulerTests(unittest.TestCase):
 
     def test_low_memory_prevents_process_launch(self):
         job = {"dataset": "a", "method": "SHM-GP", "seed": 0, "output": Path("same")}
-        with patch("shm_gp.scheduler.psutil.virtual_memory",
+        with patch("gpfc.experiment.scheduler.psutil.virtual_memory",
                    return_value=SimpleNamespace(total=1000, available=50)):
             with self.assertRaisesRegex(RuntimeError, "memory"):
                 run_batch([job], 1, Path("."), min_available_bytes=200)

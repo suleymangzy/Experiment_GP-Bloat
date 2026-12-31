@@ -9,13 +9,13 @@ from sklearn.linear_model import RidgeCV
 from sklearn.model_selection import LeaveOneOut
 from sklearn.preprocessing import StandardScaler
 
-from shm_gp.benchmark import tuples
-from shm_gp.data import split_dataset, split_indices
-from shm_gp.ridge import constructed_features, fit_individual, load_ridge_config
-from shm_gp.runner import _split_fingerprint, _vicinal_fingerprint, datasets
-from shm_gp.trees import load_tree_config
-from shm_gp.vicinal import load_vicinal
-from shm_gp.vjm import VJM_METHODS, VJMEvaluator
+from gpfc.experiment.run_single import tuples
+from gpfc.core.data import split_dataset, split_indices
+from gpfc.core.ridge import constructed_features, fit_individual, load_ridge_config
+from gpfc.experiment.run_all import _split_fingerprint, _vicinal_fingerprint, datasets
+from gpfc.core.trees import load_tree_config
+from gpfc.methods.vicinal import load_vicinal
+from gpfc.methods.vjm import VJM_METHODS, VJMEvaluator
 
 
 JENSEN_ATOL = 1e-10
@@ -71,7 +71,7 @@ def _check_r2(model_predictions, data, summary, label):
 
 def calculate_common_jensen(config, raw_dir, config_path=None):
     raw_dir = Path(raw_dir)
-    config_path = (Path(__file__).resolve().parents[1] / "configs" / "experiment.yaml"
+    config_path = (Path(__file__).resolve().parents[2] / "configs" / "main.yaml"
                    if config_path is None else Path(config_path))
     tree_config = load_tree_config(config_path)
     ridge_config = load_ridge_config(config_path)

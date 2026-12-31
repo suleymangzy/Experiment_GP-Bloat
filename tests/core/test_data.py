@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 from sklearn.model_selection import train_test_split
 
-from shm_gp.data import fetch_pmlb_data, load_dataset, split_dataset
+from gpfc.core.data import fetch_pmlb_data, load_dataset, split_dataset
 
 
 PILOT_COMMIT = "a61f9f6761acc51781b513010abe5a512cd19b76"
@@ -67,7 +67,7 @@ class PilotParityTests(unittest.TestCase):
                 np.testing.assert_array_equal(our_X, X)
                 np.testing.assert_array_equal(our_y, y)
                 with patch.object(pilot, "fetch_pmlb_data", return_value=(X, y)), \
-                     patch("shm_gp.data.fetch_pmlb_data", return_value=(our_X, our_y)):
+                     patch("gpfc.core.data.fetch_pmlb_data", return_value=(our_X, our_y)):
                     for seed in range(5):
                         with self.subTest(dataset=name, seed=seed):
                             expected = pilot.load_dataset(name, seed)

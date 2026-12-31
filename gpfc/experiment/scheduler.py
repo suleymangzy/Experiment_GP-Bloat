@@ -18,7 +18,7 @@ def parallel_worker_count(memory):
 
 def command(job, data_dir):
     result = [
-        sys.executable, "-m", "shm_gp.runner", "--worker",
+        sys.executable, "-m", "gpfc.experiment.run_all", "--worker",
         "--dataset", job["dataset"], "--method", job["method"],
         "--seed", str(job["seed"]), "--output", str(job["output"]),
         "--data-dir", str(data_dir),

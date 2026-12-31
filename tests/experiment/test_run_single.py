@@ -10,21 +10,21 @@ from unittest.mock import call, patch
 import numpy as np
 from threadpoolctl import threadpool_limits
 
-from shm_gp.benchmark import ROOT, atomic_write, fingerprint, peak_memory_bytes, run, tuples
-from shm_gp.data import split_indices
-from shm_gp.engine import STANDARD_METHODS, PopulationEvaluator
-from shm_gp.methods import alpha_environmental_selection, approximate_subtrees
-from shm_gp.pilot import run_pilot
-from shm_gp.ridge import load_ridge_config, select_best_individual
-from shm_gp.semantic import (LexicaseSelector, SemanticCounters, epsilon_lexicase,
+from gpfc.experiment.run_single import ROOT, atomic_write, fingerprint, peak_memory_bytes, run, tuples
+from gpfc.core.data import split_indices
+from gpfc.core.evolution import STANDARD_METHODS, PopulationEvaluator
+from gpfc.methods.size_control import alpha_environmental_selection, approximate_subtrees
+from gpfc.experiment.pilot import run_pilot
+from gpfc.core.ridge import load_ridge_config, select_best_individual
+from gpfc.core.selection import (LexicaseSelector, SemanticCounters, epsilon_lexicase,
                                 load_mad_scope, load_semantic_config, semantic_hoist,
                                 simplify_tree)
-from shm_gp.trees import load_tree_config
+from gpfc.core.trees import load_tree_config
 
 
 class BenchmarkTests(unittest.TestCase):
     def setUp(self):
-        config_path = ROOT / "configs" / "experiment.yaml"
+        config_path = ROOT / "configs" / "main.yaml"
         self.tree = load_tree_config(config_path)
         self.ridge = load_ridge_config(config_path)
         self.semantic = load_semantic_config(config_path)
@@ -52,9 +52,9 @@ class BenchmarkTests(unittest.TestCase):
                 raise PermissionError("locked")
             return real_replace(source, target)
 
-        with patch("shm_gp.benchmark.os.replace", side_effect=replace) as replace_mock, \
-             patch("shm_gp.benchmark.time.sleep") as sleep, \
-             self.assertLogs("shm_gp.benchmark", level="WARNING") as logs:
+        with patch("gpfc.experiment.run_single.os.replace", side_effect=replace) as replace_mock, \
+             patch("gpfc.experiment.run_single.time.sleep") as sleep, \
+             self.assertLogs("gpfc.experiment.run_single", level="WARNING") as logs:
             atomic_write(destination, "updated")
         self.assertEqual(destination.read_text(encoding="utf-8"), "updated")
         self.assertEqual(replace_mock.call_count, 3)
@@ -65,9 +65,9 @@ class BenchmarkTests(unittest.TestCase):
     def test_atomic_write_preserves_old_and_temporary_files_on_exhaustion(self):
         destination = Path(self.temp.name) / "checkpoint.json"
         destination.write_text("original", encoding="utf-8")
-        with patch("shm_gp.benchmark.os.replace", side_effect=PermissionError("locked")) as replace, \
-             patch("shm_gp.benchmark.time.sleep") as sleep, \
-             self.assertLogs("shm_gp.benchmark", level="WARNING") as logs:
+        with patch("gpfc.experiment.run_single.os.replace", side_effect=PermissionError("locked")) as replace, \
+             patch("gpfc.experiment.run_single.time.sleep") as sleep, \
+             self.assertLogs("gpfc.experiment.run_single", level="WARNING") as logs:
             with self.assertRaises(PermissionError):
                 atomic_write(destination, "new checkpoint")
         self.assertEqual(replace.call_count, 5)
@@ -98,11 +98,11 @@ class BenchmarkTests(unittest.TestCase):
             return best
 
         with threadpool_limits(limits=1):
-            with patch("shm_gp.semantic.semantic_hoist",
+            with patch("gpfc.core.selection.semantic_hoist",
                        side_effect=lambda *a, **k: semantic_hoist(*a, **k, use_cache=False)), \
-                 patch("shm_gp.semantic.simplify_tree",
+                 patch("gpfc.core.selection.simplify_tree",
                        side_effect=lambda *a, **k: simplify_tree(*a, **k, use_cache=False)), \
-                 patch("shm_gp.pilot.select_best_individual", side_effect=capture_best):
+                 patch("gpfc.experiment.pilot.select_best_individual", side_effect=capture_best):
                 expected_curves, expected = run_pilot(
                     self.x, self.y, 4, 8, 3, 2, self.tree, self.ridge, self.semantic, self.mad_scope
                 )
@@ -140,7 +140,7 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(a.individual, b.individual)
             np.testing.assert_array_equal(a.ridge.loocv_squared_errors, b.ridge.loocv_squared_errors)
         depth_counter = SemanticCounters()
-        with patch("shm_gp.engine.prepare_for_selection", side_effect=AssertionError):
+        with patch("gpfc.core.evolution.prepare_for_selection", side_effect=AssertionError):
             models = PopulationEvaluator(self.x, self.y, self.ridge, self.tree, self.semantic,
                                          "DepthLimit", 4).evaluate([individual], depth_counter)
         self.assertEqual(models[0].individual, individual)
@@ -172,9 +172,9 @@ class BenchmarkTests(unittest.TestCase):
                         raise PermissionError("locked")
                     return real_replace(source, target)
 
-                with patch("shm_gp.benchmark.os.replace", side_effect=replace), \
-                     patch("shm_gp.benchmark.time.sleep"), \
-                     self.assertLogs("shm_gp.benchmark", level="WARNING"):
+                with patch("gpfc.experiment.run_single.os.replace", side_effect=replace), \
+                     patch("gpfc.experiment.run_single.time.sleep"), \
+                     self.assertLogs("gpfc.experiment.run_single", level="WARNING"):
                     resumed = self.execute(method + "_resumed", method, cache=32)
                 self.assertEqual(uninterrupted[0], resumed[0])
                 for field in ("best_individual", "best_loocv_squared_errors", "test_predictions",
@@ -229,13 +229,13 @@ class BenchmarkTests(unittest.TestCase):
                     self.assertEqual(actual_hash, tree_hash)
 
     def test_dsa_is_invoked_during_evolution(self):
-        with patch("shm_gp.benchmark.approximate_subtrees",
+        with patch("gpfc.experiment.run_single.approximate_subtrees",
                    wraps=approximate_subtrees) as approximation, threadpool_limits(limits=1):
             self.execute("dsa-active", "DSA", cache=32)
         self.assertEqual(approximation.call_count, 3)
 
     def test_alpha_environmental_selection_is_invoked(self):
-        with patch("shm_gp.benchmark.alpha_environmental_selection",
+        with patch("gpfc.experiment.run_single.alpha_environmental_selection",
                    wraps=alpha_environmental_selection) as selection, threadpool_limits(limits=1):
             self.execute("alpha-active", "alpha-MOGP", cache=32)
         self.assertEqual(selection.call_count, 3)

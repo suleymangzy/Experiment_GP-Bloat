@@ -1,17 +1,17 @@
 <#
 .SYNOPSIS
-    Read-only progress monitor for the V2 experiment.
+    Read-only progress monitor for the VJM comparison experiment.
 .EXAMPLE
-    .\scripts\monitor_experiment_v2.ps1
+    .\scripts\monitor_vjm_comparison.ps1
 .EXAMPLE
-    .\scripts\monitor_experiment_v2.ps1 -Once
+    .\scripts\monitor_vjm_comparison.ps1 -Once
 #>
 [CmdletBinding()]
 param(
     [switch]$Once,
     [ValidateRange(1, 3600)]
     [int]$RefreshSeconds = 5,
-    [string]$ResultsPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'results_v2')
+    [string]$ResultsPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'results\vjm_comparison')
 )
 
 function Read-SharedText {
@@ -85,7 +85,7 @@ do {
     $gpDone = @($successful | Where-Object { $_.method -in $gpMethods }).Count
     $ridgeDone = @($successful | Where-Object { $_.method -eq 'RidgeCV' }).Count
 
-    Write-Output ("V2 experiment | {0}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+    Write-Output ("VJM comparison | {0}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
     Write-Output ("Completed successfully: {0}/440 | GP: {1}/400 | RidgeCV: {2}/40 | Failed: {3}" -f
         $successful.Count, $gpDone, $ridgeDone, $failed.Count)
     foreach ($dataset in $datasets) {
@@ -93,7 +93,7 @@ do {
         Write-Output ("  {0,-34} {1,2}/55" -f $dataset, $count)
     }
 
-    $runnerLog = Read-SharedText (Join-Path $logsPath 'experiment_v2.log')
+    $runnerLog = Read-SharedText (Join-Path $logsPath 'experiment.log')
     $lastTransition = @($runnerLog -split "`r?`n" |
         Where-Object { $_ -match '^(START|END) ' } | Select-Object -Last 1)
     $lastLine = @($runnerLog -split "`r?`n" |

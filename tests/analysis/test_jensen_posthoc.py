@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from shm_gp.jensen_analysis import jensen_gap, mixup_pairs, summarize
+from gpfc.analysis.jensen_posthoc import jensen_gap, mixup_pairs, summarize
 
 
 class JensenAnalysisTests(unittest.TestCase):

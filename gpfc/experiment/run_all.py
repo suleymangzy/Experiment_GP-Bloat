@@ -17,19 +17,19 @@ from sklearn.metrics import r2_score
 from sklearn.model_selection import LeaveOneOut
 from threadpoolctl import threadpool_limits
 
-from shm_gp.benchmark import ROOT, atomic_write, fingerprint, peak_memory_bytes, run
-from shm_gp.data import fetch_pmlb_data, split_dataset, split_indices
-from shm_gp.engine import METHODS, VJM_METHODS
-from shm_gp.ridge import load_ridge_config
-from shm_gp.scheduler import run_batch
-from shm_gp.semantic import load_mad_scope, load_semantic_config
-from shm_gp.trees import load_tree_config
-from shm_gp.vicinal import load_vicinal, save_vicinal, synthesize, vicinal_rng
-from shm_gp.vjm import run_vjm
+from gpfc.experiment.run_single import ROOT, atomic_write, fingerprint, peak_memory_bytes, run
+from gpfc.core.data import fetch_pmlb_data, split_dataset, split_indices
+from gpfc.core.evolution import METHODS, VJM_METHODS
+from gpfc.core.ridge import load_ridge_config
+from gpfc.experiment.scheduler import run_batch
+from gpfc.core.selection import load_mad_scope, load_semantic_config
+from gpfc.core.trees import load_tree_config
+from gpfc.methods.vicinal import load_vicinal, save_vicinal, synthesize, vicinal_rng
+from gpfc.methods.vjm import run_vjm
 
 
-DEFAULT_CONFIG = ROOT / "configs" / "experiment.yaml"
-DEFAULT_RESULTS = ROOT / "results_v2"
+DEFAULT_CONFIG = ROOT / "configs" / "main.yaml"
+DEFAULT_RESULTS = ROOT / "results" / "vjm_comparison"
 DATASET_GROUPS = {
     "linear_reference_competitive": [
         "547_no2", "294_satellite_image", "1028_SWD", "574_house_16H",
@@ -100,7 +100,7 @@ def datasets(config):
     return [(name, group) for group, names in config["datasets"].items() for name in names]
 
 
-def ensure_v2_results_path(path):
+def ensure_vjm_results_path(path):
     protected = (ROOT / "results").resolve()
     if Path(path).resolve() == protected:
         raise ValueError("The original results directory is read-only for this experiment")
@@ -184,8 +184,11 @@ def _split_fingerprint(X, seed):
 def _vicinal_fingerprint(config_path, data_path, seed, split_sha256):
     digest = hashlib.sha256()
     data_hash = hashlib.sha256(Path(data_path).read_bytes()).hexdigest()
-    for path in (Path(config_path), Path(data_path), ROOT / "shm_gp" / "vicinal.py",
-                 ROOT / "shm_gp" / "data.py"):
+    for path in (
+        Path(config_path), Path(data_path),
+        ROOT / "gpfc" / "methods" / "vicinal.py",
+        ROOT / "gpfc" / "core" / "data.py",
+    ):
         digest.update(path.read_bytes())
     digest.update(f"{seed}:{split_sha256}:{data_hash}".encode("utf-8"))
     return digest.hexdigest()
@@ -293,7 +296,7 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--vicinal-data", type=Path)
     args = parser.parse_args()
-    ensure_v2_results_path(args.results)
+    ensure_vjm_results_path(args.results)
     if args.worker:
         if any(value is None for value in (args.dataset, args.seed, args.method,
                                             args.data_dir, args.output)):

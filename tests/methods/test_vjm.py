@@ -11,22 +11,22 @@ from sklearn.compose import TransformedTargetRegressor
 from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
-from shm_gp.analysis import summarize
-from shm_gp.benchmark import run
-from shm_gp.common_jensen import calculate_common_jensen, common_jensen_gap
-from shm_gp.data import split_indices
-from shm_gp.engine import STANDARD_METHODS, VJM_METHODS
-from shm_gp.ridge import load_ridge_config
-from shm_gp.runner import (
+from gpfc.analysis.statistics import summarize
+from gpfc.experiment.run_single import run
+from gpfc.analysis.jensen_common import calculate_common_jensen, common_jensen_gap
+from gpfc.core.data import split_indices
+from gpfc.core.evolution import STANDARD_METHODS, VJM_METHODS
+from gpfc.core.ridge import load_ridge_config
+from gpfc.experiment.run_all import (
     DEFAULT_CONFIG, load_config, prepare_vicinal_datasets, run_ridge,
 )
-from shm_gp.semantic import load_mad_scope, load_semantic_config
-from shm_gp.trees import load_tree_config
-from shm_gp.vicinal import load_vicinal, synthesize, vicinal_rng
-from shm_gp.vjm import run_vjm
+from gpfc.core.selection import load_mad_scope, load_semantic_config
+from gpfc.core.trees import load_tree_config
+from gpfc.methods.vicinal import load_vicinal, synthesize, vicinal_rng
+from gpfc.methods.vjm import run_vjm
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class VJMTests(unittest.TestCase):
@@ -57,7 +57,7 @@ class VJMTests(unittest.TestCase):
         rng = np.random.default_rng(9)
         X = rng.normal(size=(12, 3))
         y = rng.normal(size=12)
-        with patch("shm_gp.vicinal.cross_val_score", return_value=np.full(5, 0.6)) as cv:
+        with patch("gpfc.methods.vicinal.cross_val_score", return_value=np.full(5, 0.6)) as cv:
             synthesize(X, y, np.random.default_rng(5), 5)
         estimator = cv.call_args.args[0]
         self.assertIsInstance(estimator, TransformedTargetRegressor)

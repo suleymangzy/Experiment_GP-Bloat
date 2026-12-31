@@ -12,12 +12,12 @@ import numpy as np
 from sklearn.metrics import r2_score
 from sklearn.preprocessing import StandardScaler
 
-from shm_gp.benchmark import atomic_write, peak_memory_bytes, tuples
-from shm_gp.data import split_indices
-from shm_gp.engine import mean_tree_size
-from shm_gp.ridge import RidgeFit, constructed_features, fit_ridge_loocv
-from shm_gp.semantic import LexicaseSelector
-from shm_gp.trees import evaluate, initialize_population, size, vary_pair
+from gpfc.experiment.run_single import atomic_write, peak_memory_bytes, tuples
+from gpfc.core.data import split_indices
+from gpfc.core.evolution import mean_tree_size
+from gpfc.core.ridge import RidgeFit, constructed_features, fit_ridge_loocv
+from gpfc.core.selection import LexicaseSelector
+from gpfc.core.trees import evaluate, initialize_population, size, vary_pair
 
 
 VJM_METHODS = ("VJM-GP", "VJM-GP+Cache")

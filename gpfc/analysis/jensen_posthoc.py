@@ -23,7 +23,7 @@ Kume ici Spearman korelasyonlari 40 yontem-tohum gozlemini birlestirir;
 bagimli eslesmeler sebebiyle yalniz betimleyicidir, p-degeri verilmez.
 Yontem siralari kume icinde bes tohum medyanlarindan hesaplanir: Jensen ve
 egitim-test farki dusukten yuksege, test R2 yuksekten dusuge; esitliklerde
-ortalama sira. Sonuclar yalniz results/jensen altina yazilir.
+ortalama sira. Sonuclar yalniz results/jensen_posthoc altina yazilir.
 """
 
 import hashlib
@@ -36,11 +36,11 @@ from scipy.stats import rankdata, spearmanr
 from sklearn.metrics import r2_score
 from threadpoolctl import threadpool_limits
 
-from shm_gp.benchmark import ROOT, tuples
-from shm_gp.data import split_indices
-from shm_gp.ridge import fit_individual, load_ridge_config
-from shm_gp.runner import DEFAULT_CONFIG, datasets, load_config, validate_main_design
-from shm_gp.trees import load_tree_config
+from gpfc.experiment.run_single import ROOT, tuples
+from gpfc.core.data import split_indices
+from gpfc.core.ridge import fit_individual, load_ridge_config
+from gpfc.experiment.run_all import DEFAULT_CONFIG, datasets, load_config, validate_main_design
+from gpfc.core.trees import load_tree_config
 
 
 K = 10

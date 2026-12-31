@@ -2,9 +2,9 @@
 .SYNOPSIS
     SHM-GP deneyinin salt okunur ilerleme goruntuleyicisi.
 .EXAMPLE
-    .\scripts\monitor_experiment.ps1
+    .\scripts\monitor_size_control.ps1
 .EXAMPLE
-    .\scripts\monitor_experiment.ps1 -Once
+    .\scripts\monitor_size_control.ps1 -Once
 #>
 [CmdletBinding()]
 param(

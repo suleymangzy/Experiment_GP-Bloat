@@ -3,16 +3,16 @@ from pathlib import Path
 
 import yaml
 
-from shm_gp.benchmark import main
+from gpfc.experiment.run_single import main
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class ProtocolConfigTests(unittest.TestCase):
     def test_planned_datasets_methods_and_budget(self):
         config = yaml.safe_load(
-            (ROOT / "configs" / "experiment.yaml").read_text(encoding="utf-8")
+            (ROOT / "configs" / "main.yaml").read_text(encoding="utf-8")
         )
         self.assertEqual(config["datasets"], {
             "linear_reference_competitive": [
@@ -34,7 +34,7 @@ class ProtocolConfigTests(unittest.TestCase):
         self.assertEqual(config["offspring_rounds_per_pair"], 10)
 
     def test_direct_benchmark_entry_point_is_disabled(self):
-        with self.assertRaisesRegex(SystemExit, "shm_gp.runner"):
+        with self.assertRaisesRegex(SystemExit, "gpfc.experiment.run_all"):
             main()
 
 
